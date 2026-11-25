@@ -59,7 +59,7 @@ This grants blanket permission to all `mcp__perfana__*` tools (get_test_run, get
 #### Comments & investigations (optional, Perfana ≥ 0.2.97.92)
 
 With a Perfana MCP that has the comment tools, the skill reads the run's comments and investigations as context.
-If you opt in, it also posts its findings as tagged comments plus an **AI draft investigation** for a human to review and publish.
+By default (unless `--no-post`) it also posts its findings as tagged comments plus an **AI draft investigation** for a human to review and publish.
 Writing needs an API key with "Allow writing comments (for an AI agent)" ticked, which adds the `comments:write` role.
 Give the key a clear description (e.g. `perfana-report agent`): that becomes the author name in the UI.
 Set `PERFANA_WEB_URL=http://localhost:4000` on the MCP so investigation links are correct.
@@ -117,9 +117,11 @@ The skill also triggers on:
 
 ## Report output
 
-The skill asks whether to write to Obsidian or save as a local file:
-- **Obsidian**: writes to `Performance Reports/{testRunId}.md` in your vault
-- **Local file**: writes to `./reports/{testRunId}.md` in the current directory
+The skill runs in the background and never asks questions. Choose with arguments:
+`/perfana-report <testRunId> [baselineRunId] [--obsidian] [--no-post]`
+- **Local file** (default): writes to `./reports/{testRunId}.md`, or `{testRunId}-{date}.md` if that already exists
+- **Obsidian** (`--obsidian`): writes to `Performance Reports/{testRunId}.md` in your vault
+- **Perfana** (default, skip with `--no-post`): posts the findings as tagged comments plus an AI draft investigation for review
 
 Each report includes:
 

@@ -37,7 +37,7 @@ Use these as human context:
 - Human `hypothesis` comments are additional hypotheses for Step 3.6.
 - Ignore `deleted:true` entries. Don't re-post a finding a human already made: reply to their thread instead.
 
-## Write back (Step 7 — only if the user opted in)
+## Write back (Step 7 — on by default; skipped with `--no-post`)
 
 1. **Post tagged, anchored root comments** for the analysis chain, in this order:
    `symptom` → `evidence` (one per independent source) → `ruled-out` (optional) → `root-cause` → `action`.

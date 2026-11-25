@@ -129,24 +129,31 @@ AND the respective probe succeeds.
 
 ## Step 1 — Resolve inputs
 
-Ask for `testRunId` if not provided. Accept optional `baselineRunId`.
+This skill runs as a background fork and **cannot ask the user anything**. Take every choice from the
+arguments and use the defaults below. Never stop to ask.
+
+Arguments: `<testRunId> [baselineRunId] [--obsidian] [--no-post]`
+
+- `testRunId` is required. If it's missing, use the most recent run from `perfana:get_recent_runs` and say so.
+- `--obsidian`: write the report to Obsidian (default: local file).
+- `--no-post`: don't post findings to Perfana. By default `writeBack = true` whenever `commentsAvailable`.
 If no baseline, call `perfana:get_recent_runs` and use the most recent run
 where `is_control_group: true` for the same SUT / environment / workload.
 
 ## Step 2 — Choose output destination
 
-Ask the user: **"Write the report to Obsidian or save as a local file?"**
+Use the destination from the arguments (Step 1):
 
-- **Obsidian** → Read the API key from the vault config using the Filesystem MCP:
+- **Obsidian** (`--obsidian`) → Read the API key from the vault config using the Filesystem MCP:
   ```
   Filesystem:read_text_file  {vaultRoot}/.obsidian/plugins/obsidian-local-rest-api/data.json
   ```
   Extract `$.apiKey`. See `references/obsidian-api.md` for endpoint details.
-- **Local file** → The report will be written to `./reports/{testRunId}.md` in the current working directory.
+- **Local file** (default) → The report will be written to `./reports/{testRunId}.md` in the current working directory.
+  If that file already exists, write `./reports/{testRunId}-{YYYY-MM-DD}.md` instead of overwriting it.
 
-If `commentsAvailable`, also ask: **"Post the findings back to Perfana as tagged comments plus an
-AI draft investigation?"** Default to no. The comments are visible to everyone who can see the run.
-Store the answer as `writeBack`.
+Posting to Perfana (Step 7) is on by default. It is safe to do without asking: the result is an
+unreviewed AI draft that a human must publish, and agent comments are never announced to chat tools.
 
 ## Step 3 — Fetch all Perfana data in parallel
 
@@ -586,7 +593,7 @@ Create the `reports/` directory if it doesn't exist.
 Confirm to the user:
 > "Report written to `reports/{testRunId}.md`"
 
-## Step 7 — Post findings back to Perfana (only if `writeBack`)
+## Step 7 — Post findings back to Perfana (default; skipped with `--no-post` or if `!commentsAvailable`)
 
 Follow "Write back" in `references/comments-and-investigations.md`: post tagged, anchored root comments
 (`symptom` → `evidence` → `root-cause` → `action`) with stable `clientRef`s, then call
