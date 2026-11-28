@@ -1,0 +1,19 @@
+{
+  "priority": 2,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/api/v2/metrics/query.*",
+    "queryParameters": {
+      "metricSelector": {
+        "matches": ".*disk\\.(readOps|writeOps):filter.*"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{{#assign 'fe'}}{{date (parseDate request.query.from) format='epoch'}}{{/assign}}{{#assign 'te'}}{{date (parseDate request.query.to) format='epoch'}}{{/assign}}{{#assign 's'}}{{math (math te '-' fe) '/' 4}}{{/assign}}{\"totalCount\":1,\"nextPageKey\":null,\"resolution\":\"1m\",\"result\":[{\"metricId\":\"{{regexExtract request.query.metricSelector 'builtin:host\\.disk\\.[a-zA-Z]+'}}\",\"dataPointCountRatio\":0.5,\"dimensionCountRatio\":0.5,\"data\":[{\"dimensions\":[],\"dimensionMap\":{\"dt.entity.host\":\"{{regexExtract request.query.metricSelector 'HOST-[A-Z0-9]+'}}\"},\"timestamps\":[{{fe}},{{math fe '+' (math s '*' 1)}},{{math fe '+' (math s '*' 2)}},{{math fe '+' (math s '*' 3)}},{{te}}],\"values\":[420,880,610,1340,700]}]}]}"
+  }
+}

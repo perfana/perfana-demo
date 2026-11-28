@@ -6,12 +6,16 @@
         "method": "GET",
         "urlPath": "/api/v2/entities",
         "queryParameters": {
-          "entitySelector": { "contains": "type(\"HOST\")" }
+          "entitySelector": {
+            "contains": "type(\"HOST\")"
+          }
         }
       },
       "response": {
         "status": 200,
-        "headers": { "Content-Type": "application/json" },
+        "headers": {
+          "Content-Type": "application/json"
+        },
         "jsonBody": {
           "entities": [
             {
@@ -19,47 +23,157 @@
               "displayName": "afterburner-be",
               "type": "HOST",
               "tags": [
-                {"key": "environment", "value": "acc"},
-                {"key": "role", "value": "backend"},
-                {"key": "region", "value": "eu-west"}
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "backend"
+                },
+                {
+                  "key": "region",
+                  "value": "eu-west"
+                }
               ],
-              "properties": { "osType": "LINUX" }
+              "properties": {
+                "osType": "LINUX"
+              }
             },
             {
               "entityId": "HOST-456",
               "displayName": "afterburner-fe",
               "type": "HOST",
               "tags": [
-                {"key": "environment", "value": "acc"},
-                {"key": "role", "value": "frontend"},
-                {"key": "region", "value": "eu-west"}
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "frontend"
+                },
+                {
+                  "key": "region",
+                  "value": "eu-west"
+                }
               ],
-              "properties": { "osType": "LINUX" }
+              "properties": {
+                "osType": "LINUX"
+              }
             },
             {
               "entityId": "HOST-789",
               "displayName": "afterburner-be-2",
               "type": "HOST",
               "tags": [
-                {"key": "environment", "value": "acc"},
-                {"key": "role", "value": "backend"},
-                {"key": "region", "value": "eu-west"}
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "backend"
+                },
+                {
+                  "key": "region",
+                  "value": "eu-west"
+                }
               ],
-              "properties": { "osType": "LINUX" }
+              "properties": {
+                "osType": "LINUX"
+              }
             },
             {
               "entityId": "HOST-901",
               "displayName": "afterburner-be-prod",
               "type": "HOST",
               "tags": [
-                {"key": "environment", "value": "prod"},
-                {"key": "role", "value": "backend"},
-                {"key": "region", "value": "us-east"}
+                {
+                  "key": "environment",
+                  "value": "prod"
+                },
+                {
+                  "key": "role",
+                  "value": "backend"
+                },
+                {
+                  "key": "region",
+                  "value": "us-east"
+                }
               ],
-              "properties": { "osType": "LINUX" }
+              "properties": {
+                "osType": "LINUX"
+              }
+            },
+            {
+              "entityId": "HOST-902",
+              "displayName": "afterburner-fe-2",
+              "type": "HOST",
+              "tags": [
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "frontend"
+                },
+                {
+                  "key": "region",
+                  "value": "eu-west"
+                }
+              ],
+              "properties": {
+                "osType": "LINUX"
+              }
+            },
+            {
+              "entityId": "HOST-903",
+              "displayName": "afterburner-be-3",
+              "type": "HOST",
+              "tags": [
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "backend"
+                },
+                {
+                  "key": "region",
+                  "value": "eu-west"
+                }
+              ],
+              "properties": {
+                "osType": "LINUX"
+              }
+            },
+            {
+              "entityId": "HOST-904",
+              "displayName": "afterburner-cache",
+              "type": "HOST",
+              "tags": [
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "cache"
+                },
+                {
+                  "key": "region",
+                  "value": "eu-west"
+                }
+              ],
+              "properties": {
+                "osType": "LINUX"
+              }
             }
           ],
-          "totalCount": 4,
+          "totalCount": 7,
           "pageSize": 50
         }
       }
@@ -70,12 +184,16 @@
         "method": "GET",
         "urlPath": "/api/v2/entities",
         "queryParameters": {
-          "entitySelector": { "contains": "type(\"SERVICE\")" }
+          "entitySelector": {
+            "contains": "type(\"SERVICE\")"
+          }
         }
       },
       "response": {
         "status": 200,
-        "headers": { "Content-Type": "application/json" },
+        "headers": {
+          "Content-Type": "application/json"
+        },
         "jsonBody": {
           "entities": [
             {
@@ -83,8 +201,14 @@
               "displayName": "afterburner-be",
               "type": "SERVICE",
               "tags": [
-                {"key": "environment", "value": "acc"},
-                {"key": "role", "value": "backend"}
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "backend"
+                }
               ],
               "properties": {
                 "serviceType": "WEB_REQUEST_SERVICE",
@@ -106,7 +230,9 @@
       },
       "response": {
         "status": 200,
-        "headers": { "Content-Type": "application/json" },
+        "headers": {
+          "Content-Type": "application/json"
+        },
         "jsonBody": {
           "entities": [
             {
@@ -114,19 +240,36 @@
               "displayName": "afterburner-be",
               "type": "HOST",
               "tags": [
-                {"key": "environment", "value": "acc"},
-                {"key": "role", "value": "backend"},
-                {"key": "region", "value": "eu-west"}
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "backend"
+                },
+                {
+                  "key": "region",
+                  "value": "eu-west"
+                }
               ],
-              "properties": { "osType": "LINUX" }
+              "properties": {
+                "osType": "LINUX"
+              }
             },
             {
               "entityId": "SERVICE-123",
               "displayName": "afterburner-be",
               "type": "SERVICE",
               "tags": [
-                {"key": "environment", "value": "acc"},
-                {"key": "role", "value": "backend"}
+                {
+                  "key": "environment",
+                  "value": "acc"
+                },
+                {
+                  "key": "role",
+                  "value": "backend"
+                }
               ],
               "properties": {
                 "serviceType": "WEB_REQUEST_SERVICE",

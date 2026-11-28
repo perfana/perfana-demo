@@ -387,3 +387,96 @@ items:
     panelTitle: Log items per second
     metricClassification: RED_errors
     higherIsBetter: false
+
+  # --- Generic performance metrics ----------------------------------------------
+  # Perfana generates one dashboard per workload
+  # (performance-test-metrics-<workload>), so this demo has
+  # performance-test-metrics-loadTest for the JMeter runs and
+  # performance-test-metrics-loadTest-k6 for the k6 ones. An exact dashboardUid
+  # would need one stanza per workload and a new workload would silently get no
+  # threshold, so these match on a uid regex (perfana >= 0.2.95.35) and cover the
+  # jmeter and k6 profiles -- and every future workload -- with one set of entries.
+  #
+  # Why regex and not a wildcard (omitted dashboardUid): panel ids are only stable
+  # *within* this dashboard family. Panel 108 is "Transaction Concurrency" here but
+  # "HTTP connection pool route max default" on spring-boot-kubernetes-httpconpool-mimir,
+  # so a wildcard would classify unrelated panels. Precedence is exact > regex >
+  # wildcard, so the exact-uid entries earlier in this file still win.
+  #
+  # absThreshold is a delta against the control group in the panel's own unit, not a
+  # fixed ceiling: ADAPT applies it as control_stat_value + absThreshold, so a run is
+  # only flagged once the mean moves more than that, however large the % change.
+  #
+  # Mean only, by design: the percentile panels (102/103/104, 202/203/204) are left
+  # unconfigured so they keep ADAPT's default behaviour.
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 101
+    panelTitle: Transaction RT Avg
+    metricClassification: RED_duration
+    higherIsBetter: false
+    absThreshold: 25
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 201
+    panelTitle: Request RT Avg
+    metricClassification: RED_duration
+    higherIsBetter: false
+    absThreshold: 25
+
+  # The error-rate panels report % on a 0-100 scale, so absThreshold 1 is one
+  # percentage point -- it suppresses the small absolute moves around a near-zero
+  # baseline that would otherwise trip the relative threshold.
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 105
+    panelTitle: Transaction Error Rate
+    metricClassification: RED_errors
+    higherIsBetter: false
+    absThreshold: 1
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 205
+    panelTitle: Request Error Rate
+    metricClassification: RED_errors
+    higherIsBetter: false
+    absThreshold: 1
+
+  # higherIsBetter is TRUE on throughput, unlike every other entry here: a DROP is
+  # the regression. ADAPT needs that direction or it would flag a rise and pass a
+  # fall. Matches Perfana's own default for these two panels
+  # (apps/worker/src/constants/performance-metrics.ts: RED_rate, higherIsBetter true).
+  # absThreshold is in the panel's own unit -- txn/s and req/s -- and 1 is a coarse
+  # floor that suppresses relative movement on the many low-rate transactions while
+  # leaving the high-volume ones detectable.
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 107
+    panelTitle: Transaction Throughput
+    metricClassification: RED_rate
+    higherIsBetter: true
+    absThreshold: 1
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 206
+    panelTitle: Request Throughput
+    metricClassification: RED_rate
+    higherIsBetter: true
+    absThreshold: 1
+
+  # Concurrency means sit near 0.1, so 0.1 is a coarse floor on the same reasoning
+  # as the throughput entries above.
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 108
+    panelTitle: Transaction Concurrency
+    metricClassification: RED_duration
+    higherIsBetter: false
+    absThreshold: 0.1
+  - dashboardUid: '^performance-test-metrics-'
+    regex: true
+    panelId: 219
+    panelTitle: Request Concurrency
+    metricClassification: RED_duration
+    higherIsBetter: false
+    absThreshold: 0.1

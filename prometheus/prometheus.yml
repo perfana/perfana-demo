@@ -19,6 +19,14 @@ scrape_configs:
   # scheme defaults to 'http'
   # .
   
+  # Fake Kubernetes pod series for the series-grouping test setup. The pod names
+  # change whenever the k8s-pod-mock container restarts; that is the point.
+  - job_name: k8s-pod-mock
+    scrape_interval: 10s
+    metrics_path: /metrics
+    static_configs:
+     - targets: ['k8s-pod-mock:9099']
+
   - job_name: afterburner-fe
     scrape_interval: 5s
     scrape_timeout: 5s

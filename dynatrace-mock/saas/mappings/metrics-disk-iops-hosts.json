@@ -1,0 +1,19 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/api/v2/metrics/query.*",
+    "queryParameters": {
+      "metricSelector": {
+        "matches": ".*disk\\.(readOps|writeOps):splitBy\\(\"dt\\.entity\\.host\"\\).*"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{{#assign 'fe'}}{{date (parseDate request.query.from) format='epoch'}}{{/assign}}{\"totalCount\":8,\"nextPageKey\":null,\"resolution\":\"Inf\",\"result\":[{\"metricId\":\"{{regexExtract request.query.metricSelector 'builtin:host\\.disk\\.[a-zA-Z]+'}}\",\"dataPointCountRatio\":1.0,\"dimensionCountRatio\":1.0,\"data\":[{\"dimensions\":[\"HOST-123\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-123\"},\"timestamps\":[{{fe}}],\"values\":[740]},{\"dimensions\":[\"HOST-456\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-456\"},\"timestamps\":[{{fe}}],\"values\":[1260]},{\"dimensions\":[\"HOST-789\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-789\"},\"timestamps\":[{{fe}}],\"values\":[910]},{\"dimensions\":[\"HOST-790\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-790\"},\"timestamps\":[{{fe}}],\"values\":[2480]},{\"dimensions\":[\"HOST-901\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-901\"},\"timestamps\":[{{fe}}],\"values\":[505]},{\"dimensions\":[\"HOST-902\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-902\"},\"timestamps\":[{{fe}}],\"values\":[1180]},{\"dimensions\":[\"HOST-903\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-903\"},\"timestamps\":[{{fe}}],\"values\":[860]},{\"dimensions\":[\"HOST-904\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-904\"},\"timestamps\":[{{fe}}],\"values\":[3150]}]}]}"
+  }
+}

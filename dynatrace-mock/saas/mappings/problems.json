@@ -12,6 +12,11 @@
       "totalCount": 0,
       "pageSize": 50,
       "problems": []
+    },
+    "delayDistribution": {
+      "type": "uniform",
+      "lower": 600,
+      "upper": 2500
     }
   }
 }

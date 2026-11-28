@@ -1,0 +1,22 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/api/v2/metrics/query.*",
+    "queryParameters": {
+      "metricSelector": {
+        "matches": ".*disk\\.(queueLength):filter.*"
+      },
+      "from": {
+        "matches": "^[0-9]+$"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{{#assign 'fe'}}{{request.query.from}}{{/assign}}{{#assign 'te'}}{{request.query.to}}{{/assign}}{{#assign 's'}}{{math (math te '-' fe) '/' 11}}{{/assign}}{\"totalCount\":1,\"nextPageKey\":null,\"resolution\":\"1m\",\"result\":[{\"metricId\":\"{{regexExtract request.query.metricSelector 'builtin:host\\.disk\\.[a-zA-Z]+'}}\",\"dataPointCountRatio\":0.5,\"dimensionCountRatio\":0.5,\"data\":[{\"dimensions\":[],\"dimensionMap\":{\"dt.entity.host\":\"{{regexExtract request.query.metricSelector 'HOST-[A-Z0-9]+'}}\"},\"timestamps\":[{{fe}},{{math fe '+' (math s '*' 1)}},{{math fe '+' (math s '*' 2)}},{{math fe '+' (math s '*' 3)}},{{math fe '+' (math s '*' 4)}},{{math fe '+' (math s '*' 5)}},{{math fe '+' (math s '*' 6)}},{{math fe '+' (math s '*' 7)}},{{math fe '+' (math s '*' 8)}},{{math fe '+' (math s '*' 9)}},{{math fe '+' (math s '*' 10)}},{{te}}],\"values\":[0.4,0.7,1.2,0.6,2.1,0.9,0.4,3.1,0.8,0.3,1.5,0.6]}]}]}"
+  }
+}

@@ -25,17 +25,55 @@ Run the initialization script (first time only):
 ./init-demo.sh
 ```
 
-This starts all services, runs database migrations, configures integrations (Grafana, Tempo, Pyroscope), creates API keys, and runs an initial set of baseline load tests. It also configures ADAPT mode automatically — see [Detecting Regressions](#detecting-regressions) below.
+This starts all services, runs database migrations, sets up database monitoring, configures integrations (Grafana, Tempo, Pyroscope, Loki), creates API keys, and runs an initial set of load tests: three baselines followed by a run with a CPU issue, which ADAPT flags as a regression. The script therefore ends with `JMeter test failed!` — that is the expected outcome. See [Detecting Regressions](#detecting-regressions) below.
 
-### Dynatrace Mock (optional)
+Log in at <http://localhost:4000> as `admin@perfana.io` / `Test@1234` and select the **Demo** organization.
 
-To also start WireMock-based Dynatrace API stubs (SaaS and Managed flavours), pass the `--dynatrace-mock` flag:
+### Optional integration mocks
+
+Three integrations need an external system. The demo ships a mock for each, off by default and switched on with a flag:
+
+| Flag | Starts (compose profile) | Registered in Perfana |
+|:-----|:-------------------------|:----------------------|
+| `--dynatrace-mock` | `dynatrace-mock` (SaaS, port 8061), `dynatrace-managed-mock` (Managed, port 8062) | Dynatrace instance (the SaaS stub) + HOST and SERVICE entity mappings for afterburner-fe/-be |
+| `--splunk-mock` | `splunk-mock` (port 8089) | Splunk connection, mapping of index `app` / hosts `afterburner-*` to PerfanaWebshop, starter panels for acc/loadTest |
+| `--confluence-mock` | `confluence-mock` (port 8091) | Confluence publish target (Data Center, space `PERF`) |
+
+The flags combine, and the same flags work on `start.sh` and `start-infra.sh` to start the mocks again later (those scripts only start them; registration happens once, in `init-demo.sh`):
 
 ```sh
-./init-demo.sh --dynatrace-mock
+./init-demo.sh --dynatrace-mock --splunk-mock --confluence-mock
+./start.sh     --dynatrace-mock --splunk-mock --confluence-mock
 ```
 
-This starts two additional containers and automatically registers the Dynatrace instance and entity mappings (HOST + SERVICE) in Perfana.
+To start one by hand: `docker compose --profile splunk-mock up -d splunk-mock` (likewise `dynatrace-mock`, `confluence-mock`). `./stop.sh` and `./clean.sh` stop the mocks too.
+
+Loki needs no flag: it is part of the stack and always registered, with the PerfanaWebshop log streams mapped and starter log panels created.
+
+> **Local demo only.** `perfana-api` and `perfana-worker` run with `NODE_ENV=development` so they accept the plain-http mock URLs; in production mode Perfana only allows https integration targets. Don't expose this stack beyond your machine.
+
+#### Dynatrace mock
+
+WireMock stubs of the Dynatrace API in two flavours: SaaS (<http://localhost:8061>) and Managed (<http://localhost:8062>). They serve entities, host and service metrics, disk metrics and problems for the afterburner hosts. Only the SaaS stub is registered automatically; to try the Managed flavour, add it under **Integrations → Dynatrace** with type **Managed** and host `http://dynatrace-managed-mock:8080`.
+
+#### Splunk mock
+
+`splunk-mock` stands in for the Splunk REST API: connection test, source discovery, field summary and timechart searches. It returns deterministic log-event counts per host, with an error burst at minutes 20–24 of every hour.
+
+To register it by hand instead: in Perfana, open **Integrations → Add Integration → Splunk** and enter management URL `http://splunk-mock:8089` with token `mock-token` (or basic auth `perfana` / `perfana`).
+
+#### Confluence mock
+
+`confluence-mock` is a small Confluence Data Center stand-in for Perfana's **Publish to Confluence**. It answers the space lookup, page create/update and attachment calls, and shows what was published at <http://localhost:8091/confluence/>. Pages are kept in memory, so restarting the container empties the space.
+
+To publish a report into it:
+
+1. Skip this step if you used `--confluence-mock`. Otherwise, in Perfana, open **Integrations → Add Integration → Confluence** and enter:
+   - **Deployment**: Data Center / Server
+   - **Confluence URL**: `http://host.docker.internal:8091/confluence`. This name works from the API container and from your browser, so the page link Perfana stores opens.
+   - **Personal access token**: `mock-token`
+   - **Space key**: `PERF`
+2. On a test run, open **Reporting → Reports**, generate a report, then choose **Publish to Confluence** from its share menu.
 
 ## Services
 
@@ -64,17 +102,21 @@ This starts two additional containers and automatically registers the Dynatrace 
 | wiremock                | HTTP mock server                         | 8060       |
 | dynatrace-mock          | Dynatrace SaaS API stub (optional)       | 8061       |
 | dynatrace-managed-mock  | Dynatrace Managed API stub (optional)    | 8062       |
+| confluence-mock         | Confluence Data Center stub (optional)   | 8091       |
+| splunk-mock             | Splunk REST API stub (optional)          | 8089       |
+| k8s-pod-mock            | Fake Kubernetes pod metrics (see [docs/series-grouping-test.md](docs/series-grouping-test.md)) | internal |
+| redis-monitor           | Samples Valkey/BullMQ into the monitoring schema | internal |
 
 ## Day-to-day Commands
 
 ```sh
-# Start all existing containers (after init)
-./start.sh
+# Start all existing containers (after init); add the mock flags you initialised with
+./start.sh [--dynatrace-mock] [--splunk-mock] [--confluence-mock]
 
-# Start infrastructure only (for local Perfana development)
-./start-infra.sh
+# Start infrastructure only (for local Perfana development); same mock flags
+./start-infra.sh [--dynatrace-mock] [--splunk-mock] [--confluence-mock]
 
-# Stop all containers
+# Stop all containers, mocks included
 ./stop.sh
 
 # Remove all containers and volumes (data will be lost)
@@ -130,6 +172,41 @@ jmeter -JtimescaleHost=pgbouncer -JtimescalePort=6432 ...
 > Config lives in `pgbouncer/pgbouncer.ini` (pool sizing) and `pgbouncer/userlist.txt`
 > (auth). `userlist.txt` holds the `perfana` credentials; if you change
 > `POSTGRES_PASSWORD`, update the password in that file to match.
+
+## Database Monitoring
+
+The Grafana instance can graph the health of the PostgreSQL/TimescaleDB instance behind
+Perfana — no exporter, no Prometheus scrape, no extra container. Two TimescaleDB
+background jobs sample the `pg_stat_*` catalogs into a hypertable in a separate
+`monitoring` schema, and the provisioned **PostgreSQL health** dashboard reads it back.
+
+```sh
+./scripts/setup-db-monitoring.sh     # idempotent; re-run after an upgrade
+```
+
+| Object | Purpose |
+|---|---|
+| `monitoring.pg_samples` | Hypertable holding the samples, 7-day retention policy |
+| `monitoring.sample_fast` | Every 10 s: connections, locks, database counters, WAL, checkpointer |
+| `monitoring.sample_slow` | Every 5 min: database and hypertable sizes, dead tuples, job stats |
+
+The panels follow what this database actually does. Perfana's worker runs a
+30-connection analytics pool beside an 8-connection write pool, so connections are broken
+out per application and per state; that attribution comes from `PGAPPNAME`, which
+`docker-compose.yml` sets for each Perfana service. ADAPT analysis legitimately runs for
+minutes, so transaction age sits next to idle-in-transaction age rather than being
+alerted on. Every Perfana dashboard reads a continuous aggregate, so refresh-policy
+failures get their own table. Load tests write through a batching backend listener, so
+WAL generation and requested-versus-timed checkpoints carry the write pressure.
+
+The `redis-monitor` service adds Valkey and the BullMQ queues to the same dashboard:
+backlog, active, failed and delayed jobs per queue, completion rate, clients, memory and
+evictions. It runs on the database image — already pulled, and carrying both `python3`
+and `psql` — so it needs no extra image and no package install. Queues are discovered
+from their `:meta` keys rather than hardcoded.
+
+Config lives in `monitoring/`. To remove it: drop the `redis-monitor` service and
+`DROP SCHEMA monitoring CASCADE;`
 
 ## Detecting Regressions
 

@@ -1128,7 +1128,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sum(bytes_in) as \"Bytes In\",\n  sum(bytes_out) as \"Bytes Out\",\n (sum(bytes_in) + sum(bytes_out)) / EXTRACT(EPOCH FROM '$__interval'::INTERVAL) as \"Total Traffic\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sum(bytes_in) as \"Bytes In\",\n  sum(bytes_out) as \"Bytes Out\",\n (sum(bytes_in) + sum(bytes_out)) / EXTRACT(EPOCH FROM '${cagg_suffix}'::INTERVAL) as \"Total Traffic\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
           "refId": "B",
           "sql": {
             "columns": [
@@ -1269,7 +1269,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sum(n)::float / EXTRACT(EPOCH FROM '$__interval'::INTERVAL) as \"Requests per second\",\n  sum(avg_rt * n) / NULLIF(sum(n), 0) as \"Response times\",\n  sum(avg_connect * n) / NULLIF(sum(n), 0) as \"TCP Connect\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sum(n)::float / EXTRACT(EPOCH FROM '${cagg_suffix}'::INTERVAL) as \"Requests per second\",\n  sum(avg_rt * n) / NULLIF(sum(n), 0) as \"Response times\",\n  sum(avg_connect * n) / NULLIF(sum(n), 0) as \"TCP Connect\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
           "refId": "B",
           "sql": {
             "columns": [
@@ -1392,7 +1392,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sampler_name,\n  sum(n) as \"count\"\nFROM requests_error_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sampler_name,\n  sum(n) as \"count\"\nFROM requests_error_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -1488,7 +1488,7 @@
             {
               "targetBlank": true,
               "title": "Transaction Analysis",
-              "url": "/d/transaction-analysis/transaction-analysis?${__all_variables}&var-granularity=1&var-Transaction=${__field.labels.transactionName}&${__url_time_range}&kiosk=true"
+              "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&var-transaction=${__field.labels.transaction_name}&${__url_time_range}&kiosk=true"
             }
           ],
           "mappings": [],
@@ -1571,7 +1571,7 @@
           "policy": "default",
           "query": "SELECT mean(\"responseTime\") FROM \"transactions\" WHERE (\"success\" = 'true' AND \"transactionName\"::tag =~ /^$Transactions$/) AND $timeFilter GROUP BY time(${granularity}s), \"transactionName\" fill(none)",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  transaction_name,\n  sum(avg_rt * n) / NULLIF(sum(n), 0) as avg_rt\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  transaction_name,\n  sum(avg_rt * n) / NULLIF(sum(n), 0) as avg_rt\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "resultFormat": "time_series",
           "select": [
@@ -1682,7 +1682,7 @@
             {
               "targetBlank": true,
               "title": "Request Analysis",
-              "url": "/d/request-analysis-timescaledb/request-analysis-timescaledb?${__all_variables}&var-runId=${runId}&var-granularity=${granularity}&var-sampler=${__data.fields.Sampler}&${__url_time_range}&kiosk=true"
+              "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&var-transaction=${__field.labels.transaction_name}&${__url_time_range}&kiosk=true"
             }
           ],
           "mappings": [],
@@ -1765,7 +1765,7 @@
           "policy": "default",
           "query": "SELECT (count(\"responseTime\")  / $granularity) as value FROM \"transactions\" WHERE (\"success\" = 'true') AND ( \"transactionName\"::tag =~ /^$Transactions$/) AND $timeFilter GROUP BY time(${granularity}s) fill(none)",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  transaction_name,\n  sum(n)::float / EXTRACT(EPOCH FROM '$__interval'::INTERVAL) as count\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  transaction_name,\n  sum(n)::float / EXTRACT(EPOCH FROM '${cagg_suffix}'::INTERVAL) as count\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "resultFormat": "time_series",
           "select": [
@@ -1958,7 +1958,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sum(n_ok) AS \"Passed\",\n  sum(n_err) AS \"Failed\"\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sum(n_ok) AS \"Passed\",\n  sum(n_err) AS \"Failed\"\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -2084,7 +2084,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  transaction_name,\n  ROUND(\n    sum(n_err)::numeric / NULLIF(sum(n), 0),\n    4\n  ) AS \"Error (%)\"\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1, 2\nORDER BY 1, 2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  transaction_name,\n  ROUND(\n    sum(n_err)::numeric / NULLIF(sum(n), 0),\n    4\n  ) AS \"Error (%)\"\nFROM transactions_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1, 2\nORDER BY 1, 2;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -2171,7 +2171,7 @@
                   {
                     "targetBlank": true,
                     "title": "Transaction Analysis",
-                    "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&${var-runId=${runId}﻿&var-granularity=﻿${granularity}﻿&var-transaction=﻿${__data.fields.Transaction}﻿&﻿${__url_time_range}﻿&kiosk=true"
+                    "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&var-transaction=${__data.fields.Transaction}&${__url_time_range}&kiosk=true"
                   }
                 ]
               }
@@ -2694,7 +2694,7 @@
             {
               "targetBlank": true,
               "title": "Requests Analysis",
-              "url": "/d/request-analysis/request-analysis?${db:queryparam}&${__url_time_range}&var-URL=${__field.labels.samplerName}&kiosk=true"
+              "url": "/d/request-analysis-timescaledb/request-analysis-timescaledb?${__all_variables}&var-sampler_name=${__field.labels.sampler_name}&${__url_time_range}&kiosk=true"
             }
           ],
           "mappings": [],
@@ -2775,7 +2775,7 @@
           "orderByTime": "ASC",
           "policy": "default",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sampler_name,\n  sum(avg_rt * n) / NULLIF(sum(n), 0) as \"Response times\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sampler_name,\n  sum(avg_rt * n) / NULLIF(sum(n), 0) as \"Response times\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "resultFormat": "time_series",
           "select": [
@@ -2881,7 +2881,7 @@
             {
               "targetBlank": true,
               "title": "Request Analysis",
-              "url": "/d/request-analysis/request-analysis?${db:queryparam}&${__url_time_range}&var-URL=${__field.labels.samplerName}&kiosk=true"
+              "url": "/d/request-analysis-timescaledb/request-analysis-timescaledb?${__all_variables}&var-sampler_name=${__field.labels.sampler_name}&${__url_time_range}&kiosk=true"
             }
           ],
           "mappings": [],
@@ -2964,7 +2964,7 @@
           "policy": "default",
           "query": "SELECT (count(\"count\")  / $granularity) as value FROM \"requestsRaw\" WHERE (\"success\" = 'true') AND $timeFilter GROUP BY time(${granularity}s), \"samplerName\" fill(null)",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sampler_name,\n  sum(n)::float / EXTRACT(EPOCH FROM '$__interval'::INTERVAL) as count\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sampler_name,\n  sum(n)::float / EXTRACT(EPOCH FROM '${cagg_suffix}'::INTERVAL) as count\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "resultFormat": "time_series",
           "select": [
@@ -3157,7 +3157,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sum(n_ok) AS \"Passed\",\n  sum(n_err) AS \"Failed\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sum(n_ok) AS \"Passed\",\n  sum(n_err) AS \"Failed\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1\nORDER BY 1;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -3283,7 +3283,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  sampler_name,\n  ROUND(\n    sum(n_err)::numeric / NULLIF(sum(n), 0),\n    4\n  ) AS \"Error (%)\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1, 2\nORDER BY 1, 2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  sampler_name,\n  ROUND(\n    sum(n_err)::numeric / NULLIF(sum(n), 0),\n    4\n  ) AS \"Error (%)\"\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND $__timeFilter(bucket)\nGROUP BY 1, 2\nORDER BY 1, 2;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -3369,7 +3369,7 @@
                   {
                     "targetBlank": true,
                     "title": "Request Analysis",
-                    "url": "/d/request-analysis-timescaledb/request-analysis-timescaledb?${__all_variables}&var-runId=${runId}&${__url_time_range}&var-sampler=${__data.fields.Sampler}&kiosk=true"
+                    "url": "/d/request-analysis-timescaledb/request-analysis-timescaledb?${__all_variables}&var-sampler_name=${__data.fields.Sampler}&${__url_time_range}&kiosk=true"
                   }
                 ]
               }
@@ -3391,7 +3391,7 @@
                   {
                     "targetBlank": true,
                     "title": "Transaction Analysis",
-                    "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&var-runId=${runId}&var-granularity=${granularity}&var-transaction=${__data.fields.transaction_name}﻿﻿&﻿﻿${__url_time_range}﻿﻿&kiosk=true"
+                    "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&var-transaction=${__data.fields.Transaction}&${__url_time_range}&kiosk=true"
                   }
                 ]
               }
@@ -3923,7 +3923,7 @@
                   {
                     "targetBlank": true,
                     "title": "URL",
-                    "url": "/d/jmeter-timescaledb-error-dashboard/show-error?var-runId=${runId}&var-timestamp=${__value.time}&var-randomId=${__data.fields.random_id}&var-nodeName=${__data.fields.node_name}&var-db=postgres-timescaledb&kiosk=true"
+                    "url": "/d/jmeter-timescaledb-error-dashboard/jmeter-timescaledb-error-dashboard?var-timestamp=${__value.time}&var-randomId=${__data.fields.random_id}&var-nodeName=${__data.fields.Node}&var-db=postgres-timescaledb&kiosk=true"
                   }
                 ]
               },
@@ -3999,7 +3999,7 @@
                   {
                     "targetBlank": true,
                     "title": "Transaction Analysis",
-                    "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&var-runId=${runId}&var-granularity=${granularity}&var-transaction=${__data.fields.transaction_name}﻿﻿&﻿﻿${__url_time_range}﻿﻿&kiosk=true"
+                    "url": "/d/transaction-analysis-timescaledb/transaction-analysis-timescaledb?${__all_variables}&var-transaction=${__data.fields.Transaction}&${__url_time_range}&kiosk=true"
                   }
                 ]
               }
@@ -4033,7 +4033,7 @@
                   {
                     "targetBlank": true,
                     "title": "Request Analysis",
-                    "url": "/d/request-analysis-timescaledb/request-analysis-timescaledb?${__all_variables}&var-runId=${runId}&${__url_time_range}&var-sampler=${__data.fields.Sampler}&kiosk=true"
+                    "url": "/d/request-analysis-timescaledb/request-analysis-timescaledb?${__all_variables}&var-sampler_name=${__data.fields.Sampler}&${__url_time_range}&kiosk=true"
                   }
                 ]
               }
@@ -4239,13 +4239,6 @@
               "mode": "off"
             }
           },
-          "links": [
-            {
-              "targetBlank": true,
-              "title": "Requests Analysis",
-              "url": "/d/request-analysis/request-analysis?${db:queryparam}&${__url_time_range}&var-URL=${__field.labels.samplerName}&kiosk=true"
-            }
-          ],
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
@@ -4300,7 +4293,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  location,\n  ROUND(sum(avg_rt * n) / NULLIF(sum(n), 0)) as avg_rt\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  location,\n  ROUND(sum(avg_rt * n) / NULLIF(sum(n), 0)) as avg_rt\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -4461,7 +4454,7 @@
           "policy": "default",
           "query": "SELECT (count(\"count\")  / $granularity) as value FROM \"requestsRaw\" WHERE (\"success\" = 'true') AND $timeFilter GROUP BY time(${granularity}s), \"samplerName\" fill(null)",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  location,\n  sum(n)::float / EXTRACT(EPOCH FROM '$__interval'::INTERVAL) as count\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  location,\n  sum(n)::float / EXTRACT(EPOCH FROM '${cagg_suffix}'::INTERVAL) as count\nFROM requests_raw_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "resultFormat": "time_series",
           "select": [
@@ -4647,7 +4640,7 @@
           "policy": "default",
           "query": "SELECT (count(\"count\")  / $granularity) as value FROM \"requestsRaw\" WHERE (\"success\" = 'true') AND $timeFilter GROUP BY time(${granularity}s), \"samplerName\" fill(null)",
           "rawQuery": true,
-          "rawSql": "SELECT\n  time_bucket('$__interval', bucket) AS time,\n  node_name,\n  sum(n)::float / EXTRACT(EPOCH FROM '$__interval'::INTERVAL) as count\nFROM requests_error_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
+          "rawSql": "SELECT\n  time_bucket('${cagg_suffix}', bucket) AS time,\n  node_name,\n  sum(n)::float / EXTRACT(EPOCH FROM '${cagg_suffix}'::INTERVAL) as count\nFROM requests_error_${cagg_suffix}\nWHERE system_under_test = '$system_under_test' AND test_environment = '$test_environment' AND scenario_name IN ($scenario_name) AND \n      $__timeFilter(bucket)\nGROUP BY 1,2\nORDER BY 1,2;",
           "refId": "A",
           "resultFormat": "time_series",
           "select": [
@@ -4815,7 +4808,7 @@
     "nowDelay": "1s"
   },
   "timezone": "browser",
-  "title": "JMeter TimescaleDB Dashboard",
+  "title": "TimescaleDB performance overview",
   "uid": "jmeter-timescaledb-dashboard",
   "version": 3,
   "weekStart": ""

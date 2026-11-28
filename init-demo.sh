@@ -16,11 +16,15 @@ set -o nounset
 
 COMPOSE_FILE="docker-compose.yml"
 ENABLE_DYNATRACE_MOCK=false
+ENABLE_SPLUNK_MOCK=false
+ENABLE_CONFLUENCE_MOCK=false
 
 # Parse flags
 for arg in "$@"; do
   case $arg in
     --dynatrace-mock) ENABLE_DYNATRACE_MOCK=true ;;
+    --splunk-mock) ENABLE_SPLUNK_MOCK=true ;;
+    --confluence-mock) ENABLE_CONFLUENCE_MOCK=true ;;
   esac
 done
 
@@ -43,12 +47,18 @@ docker compose -f "$COMPOSE_FILE" up -d postgres redis mariadb influxdb
 # Run database migrations (waits for postgres healthy, then exits)
 echo "[2/8] Running database migrations..."
 docker compose -f "$COMPOSE_FILE" up perfana-migration
-MIGRATION_EXIT=$?
+# `compose up` exits 0 even when the one-shot container fails, so read the
+# container's own exit code — otherwise a failed migration goes unnoticed and
+# every later step runs against a half-created schema.
+MIGRATION_EXIT=$(docker inspect -f '{{.State.ExitCode}}' perfana-migration 2>/dev/null || echo 1)
 if [ $MIGRATION_EXIT -ne 0 ]; then
   echo "ERROR: Database migration failed (exit code $MIGRATION_EXIT). Check logs:"
   echo "  docker compose -f $COMPOSE_FILE logs perfana-migration"
   exit 1
 fi
+
+# Database self-monitoring for the PostgreSQL health dashboard (idempotent)
+./scripts/setup-db-monitoring.sh || echo "WARNING: database monitoring setup failed; re-run ./scripts/setup-db-monitoring.sh"
 
 # Start authentication
 echo "[3/8] Starting authentication..."
@@ -120,11 +130,19 @@ docker compose -f "$COMPOSE_FILE" up -d grafana prometheus alertmanager tempo py
 
 # Start demo applications
 echo "[6/8] Starting demo applications..."
-docker compose -f "$COMPOSE_FILE" up -d afterburner-fe afterburner-be wiremock
+docker compose -f "$COMPOSE_FILE" up -d afterburner-fe afterburner-be wiremock k8s-pod-mock redis-monitor
+if [ "$ENABLE_SPLUNK_MOCK" = "true" ]; then
+  echo "       Starting Splunk mock..."
+  docker compose -f "$COMPOSE_FILE" --profile splunk-mock up -d splunk-mock
+fi
+if [ "$ENABLE_CONFLUENCE_MOCK" = "true" ]; then
+  echo "       Starting Confluence mock..."
+  docker compose -f "$COMPOSE_FILE" --profile confluence-mock up -d confluence-mock
+fi
 
 if [ "$ENABLE_DYNATRACE_MOCK" = "true" ]; then
   echo "       Starting Dynatrace mock..."
-  docker compose -f "$COMPOSE_FILE" --profile dynatrace-mock up -d dynatrace-mock
+  docker compose -f "$COMPOSE_FILE" --profile dynatrace-mock up -d dynatrace-mock dynatrace-managed-mock
 fi
 
 # Wait for Perfana API and Grafana, configure integrations, create API key
@@ -265,7 +283,7 @@ else
     -d '{"ttl": "1y", "description": "demo"}' | jq -r '.token // empty' 2>/dev/null)
 
   if [ -n "$api_key" ] && [ "$api_key" != "null" ]; then
-    # Replace existing API key in loadtest pom.xml and jmeter perfana.yaml
+    # Replace existing API key in loadtest pom.xml and the jmeter perfana configs
     if [ -f ./loadtest/pom.xml ]; then
       sed -i.bak "s|<apiKey>[^<]*</apiKey>|<apiKey>$api_key</apiKey>|" ./loadtest/pom.xml && rm -f ./loadtest/pom.xml.bak
       echo "       API key injected into loadtest/pom.xml"
@@ -273,6 +291,10 @@ else
     if [ -f ./jmeter/perfana.yaml ]; then
       sed -i.bak "s|apiKey:.*|apiKey: \"$api_key\"|" ./jmeter/perfana.yaml && rm -f ./jmeter/perfana.yaml.bak
       echo "       API key injected into jmeter/perfana.yaml"
+    fi
+    if [ -f ./jmeter/perfana-k8s.yaml ]; then
+      sed -i.bak "s|apiKey:.*|apiKey: \"$api_key\"|" ./jmeter/perfana-k8s.yaml && rm -f ./jmeter/perfana-k8s.yaml.bak
+      echo "       API key injected into jmeter/perfana-k8s.yaml"
     fi
   else
     echo "       WARNING: Could not create API key. You may need to configure it manually."
@@ -286,7 +308,7 @@ else
   sa_response=$(curl -s -X POST 'http://localhost:3000/api/serviceaccounts' \
     -u perfana:perfana \
     -H 'Content-Type: application/json' \
-    -d '{"name":"perfana","role":"Admin"}')
+    -d '{"name":"perfana","role":"Editor"}')
   grafana_sa_id=$(echo "$sa_response" | jq -r '.id // empty' 2>/dev/null)
 
   # If creation failed (already exists), find the existing one
@@ -588,6 +610,124 @@ else
     fi
   else
     echo "       WARNING: Could not create System Under Test. Seed data not configured."
+  fi
+
+  # Register Loki (through the Grafana instance's Loki datasource), map the PerfanaWebshop
+  # streams and create the starter log panels for acc/loadTest.
+  if [ -n "${sut_id:-}" ] && [ "$sut_id" != "null" ]; then
+    echo "       Registering Loki..."
+    grafana_id=$(curl -sf 'http://localhost:3001/api/grafana-instances' \
+      -H "Authorization: Bearer $auth_token" | jq -r '.[0].id // empty' 2>/dev/null)
+    loki_id=$(curl -sf 'http://localhost:3001/api/loki/configs' \
+      -H "Authorization: Bearer $auth_token" | jq -r '.[0].id // empty' 2>/dev/null)
+    if [ -z "$loki_id" ] && [ -n "$grafana_id" ]; then
+      loki_id=$(curl -sf -X POST 'http://localhost:3001/api/loki/configs' \
+        -H "Authorization: Bearer $auth_token" \
+        -H 'Content-Type: application/json' \
+        -d "{
+          \"label\": \"Loki\",
+          \"grafanaInstanceId\": \"$grafana_id\",
+          \"datasourceUid\": \"loki\",
+          \"datasourceName\": \"Loki\",
+          \"levelLabel\": \"level\",
+          \"levelParser\": \"none\",
+          \"serviceLabel\": \"service\"
+        }" | jq -r '.id // empty' 2>/dev/null)
+      if [ -n "$loki_id" ]; then
+        echo "       Loki registered: $loki_id"
+        curl -sf -X POST 'http://localhost:3001/api/loki/streams/mappings' \
+          -H "Authorization: Bearer $auth_token" \
+          -H 'Content-Type: application/json' \
+          -d "{
+            \"lokiConfigId\": \"$loki_id\",
+            \"systemUnderTestId\": \"$sut_id\",
+            \"level\": \"sut\",
+            \"matchers\": [{\"label\": \"system_under_test\", \"op\": \"=\", \"value\": \"PerfanaWebshop\"}]
+          }" >/dev/null 2>&1 \
+          && echo "       Loki stream mapping created: system_under_test=PerfanaWebshop" \
+          || echo "       WARNING: Could not create Loki stream mapping"
+        curl -sf -X POST 'http://localhost:3001/api/loki/queries/starter' \
+          -H "Authorization: Bearer $auth_token" \
+          -H 'Content-Type: application/json' \
+          -d "{\"lokiConfigId\": \"$loki_id\", \"systemUnderTestId\": \"$sut_id\", \"testEnvironment\": \"acc\", \"workload\": \"loadTest\"}" >/dev/null 2>&1 \
+          && echo "       Loki starter panels created (acc/loadTest)" \
+          || echo "       WARNING: Could not create Loki starter panels"
+      else
+        echo "       WARNING: Could not register Loki"
+      fi
+    elif [ -n "$loki_id" ]; then
+      echo "       Loki already registered: $loki_id"
+    else
+      echo "       WARNING: No Grafana instance found; Loki not registered"
+    fi
+  fi
+
+  # Register the Confluence mock as the publish target for reports (only when --confluence-mock is set).
+  # host.docker.internal resolves from the API container and from the browser, so the page link opens.
+  if [ "$ENABLE_CONFLUENCE_MOCK" = "true" ]; then
+    echo "       Registering Confluence mock..."
+    confluence_id=$(curl -sf 'http://localhost:3001/api/confluence/configs' \
+      -H "Authorization: Bearer $auth_token" | jq -r '.[0].id // empty' 2>/dev/null)
+    if [ -z "$confluence_id" ]; then
+      confluence_id=$(curl -sf -X POST 'http://localhost:3001/api/confluence/configs' \
+        -H "Authorization: Bearer $auth_token" \
+        -H 'Content-Type: application/json' \
+        -d "{
+          \"label\": \"Confluence Mock\",
+          \"baseUrl\": \"http://host.docker.internal:8091/confluence\",
+          \"deployment\": \"datacenter\",
+          \"apiToken\": \"mock-token\",
+          \"spaceKey\": \"PERF\",
+          \"organizationId\": \"${org_id}\"
+        }" | jq -r '.id // empty' 2>/dev/null)
+      [ -n "$confluence_id" ] \
+        && echo "       Confluence mock registered: $confluence_id (space PERF)" \
+        || echo "       WARNING: Could not register Confluence mock"
+    else
+      echo "       Confluence mock already registered: $confluence_id"
+    fi
+  fi
+
+  # Register the Splunk mock and map the afterburner hosts (only when --splunk-mock is set)
+  if [ "$ENABLE_SPLUNK_MOCK" = "true" ] && [ -n "${sut_id:-}" ] && [ "$sut_id" != "null" ]; then
+    echo "       Registering Splunk mock..."
+    splunk_id=$(curl -sf 'http://localhost:3001/api/splunk/configs' \
+      -H "Authorization: Bearer $auth_token" | jq -r '.[0].id // empty' 2>/dev/null)
+    if [ -z "$splunk_id" ]; then
+      splunk_id=$(curl -sf -X POST 'http://localhost:3001/api/splunk/configs' \
+        -H "Authorization: Bearer $auth_token" \
+        -H 'Content-Type: application/json' \
+        -d "{
+          \"label\": \"Splunk Mock\",
+          \"host\": \"http://splunk-mock:8089\",
+          \"apiToken\": \"mock-token\",
+          \"verifyTls\": false,
+          \"organizationId\": \"${org_id}\"
+        }" | jq -r '.id // empty' 2>/dev/null)
+    fi
+    if [ -n "$splunk_id" ]; then
+      echo "       Splunk mock registered: $splunk_id"
+      curl -sf -X POST 'http://localhost:3001/api/splunk/entities/mappings' \
+        -H "Authorization: Bearer $auth_token" \
+        -H 'Content-Type: application/json' \
+        -d "{
+          \"splunkConfigId\": \"$splunk_id\",
+          \"systemUnderTestId\": \"$sut_id\",
+          \"level\": \"sut\",
+          \"indexName\": \"app\",
+          \"hostPattern\": \"afterburner-*\"
+        }" >/dev/null 2>&1 \
+        && echo "       Splunk mapping created: index=app host=afterburner-*" \
+        || echo "       Splunk mapping already exists or could not be created"
+      curl -sf -X POST 'http://localhost:3001/api/splunk/queries/starter' \
+        -H "Authorization: Bearer $auth_token" \
+        -H 'Content-Type: application/json' \
+        -d "{\"splunkConfigId\": \"$splunk_id\", \"systemUnderTestId\": \"$sut_id\", \"testEnvironment\": \"acc\", \"workload\": \"loadTest\", \"levelField\": \"log_level\"}" >/dev/null 2>&1 \
+        && echo "       Splunk starter panels created (acc/loadTest)" \
+        || echo "       Splunk starter panels already exist or could not be created"
+    else
+      echo "       WARNING: Could not register Splunk mock"
+    fi
   fi
 
 fi

@@ -13,6 +13,16 @@ set -o pipefail
 set -o nounset
 
 COMPOSE_FILE="docker-compose.yml"
+ENABLE_DYNATRACE_MOCK=false
+ENABLE_SPLUNK_MOCK=false
+ENABLE_CONFLUENCE_MOCK=false
+for arg in "$@"; do
+  case $arg in
+    --dynatrace-mock) ENABLE_DYNATRACE_MOCK=true ;;
+    --splunk-mock) ENABLE_SPLUNK_MOCK=true ;;
+    --confluence-mock) ENABLE_CONFLUENCE_MOCK=true ;;
+  esac
+done
 
 # Set environment variables with defaults
 export SUT_VERSION=${SUT_VERSION:-2.4.3-good-baseline}
@@ -30,7 +40,10 @@ docker compose -f "$COMPOSE_FILE" up -d postgres redis mariadb influxdb
 # Run database migrations (waits for postgres healthy, then exits)
 echo "[2/6] Running database migrations..."
 docker compose -f "$COMPOSE_FILE" up perfana-migration
-MIGRATION_EXIT=$?
+# `compose up` exits 0 even when the one-shot container fails, so read the
+# container's own exit code — otherwise a failed migration goes unnoticed and
+# every later step runs against a half-created schema.
+MIGRATION_EXIT=$(docker inspect -f '{{.State.ExitCode}}' perfana-migration 2>/dev/null || echo 1)
 if [ $MIGRATION_EXIT -ne 0 ]; then
   echo "WARNING: Database migration failed (exit code $MIGRATION_EXIT). Check logs:"
   echo "  docker compose -f $COMPOSE_FILE logs perfana-migration"
@@ -63,7 +76,16 @@ docker compose -f "$COMPOSE_FILE" up -d grafana prometheus alertmanager tempo py
 
 # Start demo applications
 echo "[5/6] Starting demo applications..."
-docker compose -f "$COMPOSE_FILE" up -d afterburner-fe afterburner-be wiremock
+docker compose -f "$COMPOSE_FILE" up -d afterburner-fe afterburner-be wiremock k8s-pod-mock redis-monitor
+if [ "$ENABLE_DYNATRACE_MOCK" = "true" ]; then
+  docker compose -f "$COMPOSE_FILE" --profile dynatrace-mock up -d dynatrace-mock dynatrace-managed-mock
+fi
+if [ "$ENABLE_SPLUNK_MOCK" = "true" ]; then
+  docker compose -f "$COMPOSE_FILE" --profile splunk-mock up -d splunk-mock
+fi
+if [ "$ENABLE_CONFLUENCE_MOCK" = "true" ]; then
+  docker compose -f "$COMPOSE_FILE" --profile confluence-mock up -d confluence-mock
+fi
 
 # Start mock services and load testing
 echo "[6/6] Starting load testing..."

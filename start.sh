@@ -15,11 +15,15 @@ set -o nounset
 
 COMPOSE_FILE="docker-compose.yml"
 ENABLE_DYNATRACE_MOCK=false
+ENABLE_SPLUNK_MOCK=false
+ENABLE_CONFLUENCE_MOCK=false
 
 # Parse flags
 for arg in "$@"; do
   case $arg in
     --dynatrace-mock) ENABLE_DYNATRACE_MOCK=true ;;
+    --splunk-mock) ENABLE_SPLUNK_MOCK=true ;;
+    --confluence-mock) ENABLE_CONFLUENCE_MOCK=true ;;
   esac
 done
 
@@ -39,11 +43,17 @@ docker compose -f "$COMPOSE_FILE" up -d postgres redis mariadb influxdb
 # Run database migrations (waits for postgres healthy, then exits)
 echo "[2/7] Running database migrations..."
 docker compose -f "$COMPOSE_FILE" up perfana-migration
-MIGRATION_EXIT=$?
+# `compose up` exits 0 even when the one-shot container fails, so read the
+# container's own exit code — otherwise a failed migration goes unnoticed and
+# every later step runs against a half-created schema.
+MIGRATION_EXIT=$(docker inspect -f '{{.State.ExitCode}}' perfana-migration 2>/dev/null || echo 1)
 if [ $MIGRATION_EXIT -ne 0 ]; then
   echo "WARNING: Database migration failed (exit code $MIGRATION_EXIT). Check logs:"
   echo "  docker compose -f $COMPOSE_FILE logs perfana-migration"
 fi
+
+# Database self-monitoring for the PostgreSQL health dashboard (idempotent)
+./scripts/setup-db-monitoring.sh || echo "WARNING: database monitoring setup failed; re-run ./scripts/setup-db-monitoring.sh"
 
 # Start authentication
 echo "[3/7] Starting authentication..."
@@ -68,7 +78,7 @@ docker exec perfana-keycloak /opt/keycloak/bin/kcadm.sh set-password \
 
 # Start Perfana services
 echo "[4/7] Starting Perfana services..."
-docker compose -f "$COMPOSE_FILE" up -d perfana-api perfana-web perfana-worker perfana-grafana-sync perfana-snapshot perfana-report
+docker compose -f "$COMPOSE_FILE" up -d perfana-api perfana-web perfana-worker perfana-grafana-sync perfana-report
 
 # Start observability stack
 echo "[5/7] Starting observability stack..."
@@ -76,7 +86,15 @@ docker compose -f "$COMPOSE_FILE" up -d grafana prometheus alertmanager tempo py
 
 # Start demo applications
 echo "[6/7] Starting demo applications..."
-docker compose -f "$COMPOSE_FILE" up -d afterburner-fe afterburner-be wiremock
+docker compose -f "$COMPOSE_FILE" up -d afterburner-fe afterburner-be wiremock k8s-pod-mock redis-monitor
+if [ "$ENABLE_SPLUNK_MOCK" = "true" ]; then
+  echo "       Starting Splunk mock..."
+  docker compose -f "$COMPOSE_FILE" --profile splunk-mock up -d splunk-mock
+fi
+if [ "$ENABLE_CONFLUENCE_MOCK" = "true" ]; then
+  echo "       Starting Confluence mock..."
+  docker compose -f "$COMPOSE_FILE" --profile confluence-mock up -d confluence-mock
+fi
 if [ "$ENABLE_DYNATRACE_MOCK" = "true" ]; then
   echo "       Starting Dynatrace mock..."
   docker compose -f "$COMPOSE_FILE" --profile dynatrace-mock up -d dynatrace-mock dynatrace-managed-mock

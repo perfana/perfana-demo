@@ -111,8 +111,12 @@ if ! wait_for_service "afterburner-be"; then
     exit 1
 fi
 
-# Restart jmetertest container to ensure clean state
+# Restart jmetertest container to ensure clean state.
+# Build on the docker-driver builder: a docker-container builder (buildx multi-arch, k6, etc.)
+# has to export the whole image as an OCI tarball and pipe it into the daemon, which stalls on
+# this image. Override BUILDX_BUILDER to use a different one deliberately.
 echo "Restarting jmetertest container..."
+export BUILDX_BUILDER="${BUILDX_BUILDER:-$(docker context show)}"
 docker compose -f "$COMPOSE_FILE" down jmetertest
 docker compose -f "$COMPOSE_FILE" up -d --build jmetertest
 

@@ -10,7 +10,7 @@ items:
   - _id: jmeter-timescaledb
     profile: jmeter
     grafana: Demo
-    dashboardName: JMeter TimescaleDB Dashboard
+    dashboardName: TimescaleDB performance overview
     dashboardUid: jmeter-timescaledb-dashboard
     createSeparateDashboardForVariable: scenario_name
     readOnly: true

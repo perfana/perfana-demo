@@ -6,13 +6,32 @@ services:
 
   # PostgreSQL Database with TimescaleDB Extension
   postgres:
-    image: timescale/timescaledb-ha:pg15
+    image: timescale/timescaledb-ha:pg18.6-ts2.30.2
     container_name: perfana-postgres
     environment:
       POSTGRES_DB: perfana
       POSTGRES_USER: perfana
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-perfana}
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    # TimescaleDB background workers are taken from max_worker_processes, and so are
+    # parallel query workers. The default 8 is well under
+    # timescaledb.max_background_workers (16) + max_parallel_workers (8), so refresh
+    # policies lose the race for a worker and log "failed to start job".
+    command:
+      - "-c"
+      - "max_worker_processes=32"
+      # The pools reserve far more than they use: api 20, grafana-sync 10, the JMeter
+      # listener 20 and the worker up to 30, against a handful actually running a query.
+      # A test run alongside a re-evaluate batch reached 82 of the default 100.
+      - "-c"
+      - "max_connections=500"
+      # ds_metrics/requests_raw use 1-day chunks and have no retention policy, and the
+      # hot queries filter on test_run_id with no time predicate — so one query locks
+      # every chunk plus its compressed twin. The worker logs an explicit ERROR below 256
+      # ("max_locks_per_transaction is 64; raise it to 256+"); past a few hundred chunks
+      # the default 64 fails with "out of shared memory". Matches docker-compose.infra.yml.
+      - "-c"
+      - "max_locks_per_transaction=256"
     ports:
       - "5432:5432"
     volumes:
@@ -101,10 +120,13 @@ services:
 
   # Database Migration Runner - runs TypeORM migrations then exits
   perfana-migration:
-    image: perfana/perfana-migration:0.2.61.36
+    image: perfana/perfana-migration:0.2.97.112
     container_name: perfana-migration
     environment:
       DB_HOST: postgres
+      # Labels this service's connections in pg_stat_activity. node-postgres
+      # reads PGAPPNAME, so no application code change is needed.
+      PGAPPNAME: perfana-migration
       DB_PORT: "5432"
       DB_USERNAME: perfana
       DB_PASSWORD: ${POSTGRES_PASSWORD:-perfana}
@@ -120,9 +142,29 @@ services:
 # PERFANA NEXT-GEN SERVICES
 ######################################################################################################################
 
+  # Hardened Docker Engine API gateway for the admin log viewer. This is the
+  # only container that touches the host docker socket. It runs as root inside
+  # and exposes an HAProxy-filtered API on tcp:2375, reachable only on the
+  # internal perfana network (no host port). CONTAINERS=1 permits GET
+  # list/inspect/logs; every write verb (POST/exec/create) is denied by
+  # default — so a compromised perfana-api cannot escape to the host.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: docker-socket-proxy
+    environment:
+      CONTAINERS: "1"
+      # Everything else stays at the image default (denied).
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - perfana
+    restart: unless-stopped
+
   # Next.js Frontend
   perfana-web:
-    image: perfana/perfana-web:0.2.61.36
+    image: perfana/perfana-web:0.2.97.112
+    pull_policy: always
     container_name: perfana-web
     ports:
       - "4000:3000"
@@ -144,6 +186,10 @@ services:
       NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: perfana-web
       NEXT_PUBLIC_USE_KEYCLOAK_AUTH: "true"
       NEXT_PUBLIC_CSP_FRAME_SRC: http://localhost:3000 http://localhost:8080
+      # Admin log viewer UI (must match perfana-api LOG_VIEWER_ENABLED)
+      NEXT_PUBLIC_LOG_VIEWER_ENABLED: "true"
+      # Admin SUT export/import UI (must match perfana-api SUT_TRANSFER_ENABLED)
+      NEXT_PUBLIC_SUT_TRANSFER_ENABLED: "true"
     depends_on:
       perfana-api:
         condition: service_started
@@ -161,21 +207,34 @@ services:
 
   # NestJS API Backend
   perfana-api:
-    image: perfana/perfana-api:0.2.61.36
+    image: perfana/perfana-api:0.2.97.112
+    pull_policy: always
     container_name: perfana-api
     ports:
       - "3001:3001"
     networks:
       - perfana
     environment:
-      NODE_ENV: production
+      NODE_ENV: development
       NODE_OPTIONS: "--max-old-space-size=3584"
       LOG_LEVEL: info
+      # Server timezone — drives the UTC offset in deep-link
+      # {perfana-*-iso8601-offset} variables (Node/V8 honors TZ via ICU)
+      TZ: Europe/Amsterdam
       # Health check thresholds
       HEALTH_HEAP_THRESHOLD_MB: "1500"
       HEALTH_RSS_THRESHOLD_MB: "3000"
+      # A run is marked stale when no update has arrived within this window; the
+      # cron checks at :00/:30, so detection lands up to 30 s after it elapses.
+      # The 2 minute default is short enough that two slow keep-alives in a long
+      # test exhaust it, after which the completion POST hits an already-completed
+      # run and 409s silently, leaving the run unanalysed.
+      STALE_TIMEOUT_MINUTES: "15"
       # PostgreSQL configuration
       DB_HOST: postgres
+      # Labels this service's connections in pg_stat_activity. node-postgres
+      # reads PGAPPNAME, so no application code change is needed.
+      PGAPPNAME: perfana-api
       DB_PORT: "5432"
       DB_USERNAME: perfana
       DB_PASSWORD: ${POSTGRES_PASSWORD:-perfana}
@@ -202,9 +261,22 @@ services:
       CORS_ALLOWED_ORIGINS: http://localhost:4000
       # Encryption
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-5b4e50551a48dcd3d31d95d1d499ab958457328ed8e92321b153a7fff2371883}
+      # Admin log viewer — reads container logs via the Docker Engine API.
+      # It talks to docker-socket-proxy over TCP, never the raw socket, so a
+      # compromised api can only list/inspect containers and read logs — not
+      # create containers or exec into them (see the docker-socket-proxy service).
+      # LOG_VIEWER_COMPOSE_PROJECT must match this stack's compose project
+      # (the directory name, "perfana-demo"), or the container list is empty.
+      LOG_VIEWER_ENABLED: "true"
+      LOG_VIEWER_COMPOSE_PROJECT: perfana-demo
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
+      # Admin SUT export/import (admin-only; exports SUT data to a downloadable file)
+      SUT_TRANSFER_ENABLED: "true"
     volumes:
       - ./provisioning:/data/provisioning:ro
     depends_on:
+      docker-socket-proxy:
+        condition: service_started
       postgres:
         condition: service_healthy
       redis:
@@ -229,7 +301,7 @@ services:
 
   # BullMQ Worker for Pipeline Processing
   perfana-worker:
-    image: perfana/perfana-worker:0.2.61.36
+    image: perfana/perfana-worker:0.2.97.112
     container_name: perfana-worker
     networks:
       - perfana
@@ -237,10 +309,13 @@ services:
       # NOTE: set NODE_ENV=development when running the dynatrace-mock profile.
       # In production mode the Dynatrace client enforces https-only SSRF validation
       # and rejects the http:// mock ("Invalid protocol 'http:'. Only https: allowed").
-      NODE_ENV: production
+      NODE_ENV: development
       LOG_LEVEL: info
       # PostgreSQL configuration
       DB_HOST: postgres
+      # Labels this service's connections in pg_stat_activity. node-postgres
+      # reads PGAPPNAME, so no application code change is needed.
+      PGAPPNAME: perfana-worker
       DB_PORT: "5432"
       DB_USERNAME: perfana
       DB_PASSWORD: ${POSTGRES_PASSWORD:-perfana}
@@ -274,7 +349,7 @@ services:
 
   # Grafana Dashboard Synchronization
   perfana-grafana-sync:
-    image: perfana/perfana-grafana-sync:0.2.61.36
+    image: perfana/perfana-grafana-sync:0.2.97.112
     container_name: perfana-grafana-sync
     networks:
       - perfana
@@ -283,6 +358,9 @@ services:
       LOG_LEVEL: info
       # PostgreSQL configuration
       DB_HOST: postgres
+      # Labels this service's connections in pg_stat_activity. node-postgres
+      # reads PGAPPNAME, so no application code change is needed.
+      PGAPPNAME: perfana-grafana-sync
       DB_PORT: "5432"
       DB_USERNAME: perfana
       DB_PASSWORD: ${POSTGRES_PASSWORD:-perfana}
@@ -317,7 +395,8 @@ services:
 
   # PDF Report Generation Service
   perfana-report:
-    image: perfana/perfana-report:0.2.61.36
+    image: perfana/perfana-report:0.2.97.112
+    pull_policy: always
     container_name: perfana-report
     networks:
       - perfana
@@ -327,6 +406,9 @@ services:
       LOG_LEVEL: info
       # PostgreSQL configuration
       DB_HOST: postgres
+      # Labels this service's connections in pg_stat_activity. node-postgres
+      # reads PGAPPNAME, so no application code change is needed.
+      PGAPPNAME: perfana-report
       DB_PORT: "5432"
       DB_USERNAME: perfana
       DB_PASSWORD: ${POSTGRES_PASSWORD:-perfana}
@@ -383,6 +465,32 @@ services:
       timeout: 10s
       retries: 3
 
+  # Samples Valkey and the BullMQ queue depths into monitoring.pg_samples, next to the
+  # PostgreSQL samples, so one Grafana datasource covers both. Runs on the database image
+  # that is already pulled — it carries python3 and psql, so this needs no extra image and
+  # no package install. Needs the monitoring schema: scripts/setup-db-monitoring.sh.
+  redis-monitor:
+    image: timescale/timescaledb-ha:pg18.6-ts2.30.2
+    container_name: perfana-redis-monitor
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      REDIS_HOST: redis
+      SAMPLE_INTERVAL: "10"
+      PGHOST: postgres
+      PGUSER: perfana
+      PGDATABASE: perfana
+      PGPASSWORD: ${POSTGRES_PASSWORD:-perfana}
+    volumes:
+      - ./monitoring:/monitoring:ro
+    entrypoint: ["bash", "/monitoring/redis-sampler.sh"]
+    networks:
+      - perfana
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:12.4
     container_name: perfana-grafana
@@ -421,6 +529,12 @@ services:
       - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting
     networks:
       - perfana
+    # Grafana keeps its own state in MariaDB and exits on the first failed connection
+    # instead of retrying, so without this it loses the startup race and stays down.
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: unless-stopped
 
   ######################################################################################################################
   tempo:
@@ -428,6 +542,10 @@ services:
     command: [ "-config.file=/etc/tempo.yaml" ]
     volumes:
       - ./tempo/tempo.yaml:/etc/tempo.yaml
+      # WAL + blocks live here (storage.trace.local.path). Without a volume every
+      # container recreate — an image bump, a `compose down` — wipes every trace,
+      # so Perfana finds nothing for runs recorded before the last restart.
+      - tempo-storage:/var/tempo
     ports:
       - "3200:3200"  # Tempo HTTP API
       - "14268:14268" # Jaeger ingest
@@ -440,7 +558,7 @@ services:
 
   ######################################################################################################################
   pyroscope:
-    image: grafana/pyroscope:2.0.2
+    image: grafana/pyroscope:2.4.4
     command: [ "server" ]
     volumes:
       - pyroscope-storage:/var/lib/pyroscope
@@ -569,7 +687,16 @@ services:
       "afterburner.datasource.employee.username": "root"
       "afterburner.datasource.employee.password": "perfana"
       "afterburner.datasource.employee.poolMaximumActiveConnections": "5"
-      "JDK_JAVA_OPTIONS": "-XX:NativeMemoryTracking=summary"
+      "JDK_JAVA_OPTIONS": "-XX:NativeMemoryTracking=summary -javaagent:/pyroscope.jar"
+      "PYROSCOPE_APPLICATION_NAME": "afterburner-be"
+      "PYROSCOPE_PROFILING_INTERVAL": "13ms"
+      "PYROSCOPE_FORMAT": "jfr"
+      "PYROSCOPE_PROFILER_EVENT": "itimer"
+      "PYROSCOPE_PROFILER_ALLOC": "512k"
+      "PYROSCOPE_UPLOAD_INTERVAL": "3s"
+      "PYROSCOPE_LOG_LEVEL": "info"
+      "PYROSCOPE_SERVER_ADDRESS": "http://pyroscope:4040"
+      "PYROSCOPE_AUTH_TOKEN": "abc123"
     restart: always
     networks:
       - perfana
@@ -635,6 +762,14 @@ services:
     volumes:
     - ./test_db:/docker-entrypoint-initdb.d
     - ./mariadb:/etc/mysql/conf.d
+    # 10.5.5 predates healthcheck.sh in the official image, so ping the server directly.
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
 
   ######################################################################################################################
   influxdb:
@@ -693,11 +828,96 @@ services:
       PERFANA_URL: http://perfana-api:3001
     volumes:  
       - ./jmeter/perfana.yaml:/tests/perfana.yaml
+      # Series-grouping test setup; see docs/series-grouping-test.md.
+      - ./jmeter/perfana-k8s.yaml:/tests/perfana-k8s.yaml
       - ./jmeter/run-jmeter.sh:/tests/run-jmeter.sh
       - ./jmeter/src/test/jmeter:/tests/src/test/jmeter
       - ./jmeter/src/test/resources:/tests/src/test/resources
     networks:
       - perfana
+
+  #######################################################################################################################
+  # Fake Kubernetes pod metrics, for testing series grouping (perfana PR #701).
+  # Not part of the webshop demo: nothing else talks to it, and Prometheus only
+  # scrapes it because template-k8s-pod-metrics.json has no other source here.
+  #
+  # Pod names are regenerated at START, so `docker compose restart k8s-pod-mock`
+  # stands in for a redeployment and the next test run sees different series.
+  # See docs/series-grouping-test.md.
+  k8s-pod-mock:
+    image: python:3.13-alpine
+    container_name: perfana-k8s-pod-mock
+    environment:
+      PORT: "9099"
+      # Matches the dashboard's $test_environment variable.
+      NAMESPACE: acc
+      REPLICAS: "3"
+      DEPLOYMENTS: afterburner-fe,afterburner-be
+    volumes:
+      - ./monitoring/k8s-pod-exporter.py:/app/k8s-pod-exporter.py:ro
+    command: ["python3", "/app/k8s-pod-exporter.py"]
+    networks:
+      - perfana
+    restart: unless-stopped
+
+  # Splunk mock (optional, profile splunk-mock; ./init-demo.sh --splunk-mock) — the REST API (port 8089) Perfana's Splunk integration talks to: connection
+  # test, source discovery (tstats), field summary and timechart searches, with deterministic
+  # log-event counts per bucket (an error burst at minutes 20-24 of every hour).
+  # In Perfana: Integrations -> Splunk, management URL http://splunk-mock:8089,
+  # token mock-token (or basic perfana / perfana).
+  splunk-mock:
+    image: python:3.13-alpine
+    container_name: perfana-splunk-mock
+    profiles:
+      - splunk-mock
+    environment:
+      PORT: "8089"
+      SPLUNK_TOKEN: mock-token
+      HOSTS: afterburner-be-0,afterburner-be-1,afterburner-be-2,afterburner-fe-0,afterburner-fe-1
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./monitoring/splunk-mock.py:/app/splunk-mock.py:ro
+    command: ["python3", "/app/splunk-mock.py"]
+    networks:
+      - perfana
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8089/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Confluence Data Center mock (optional, profile confluence-mock; ./init-demo.sh --confluence-mock) — what Perfana's "Publish to Confluence" talks to: space lookup,
+  # page create/update (storage format) and chart attachments. Browse what was published at
+  # http://localhost:8091/confluence/ (pages are kept in memory until the container restarts).
+  # In Perfana: Integrations -> Confluence, Deployment "Data Center / Server",
+  # URL http://host.docker.internal:8091/confluence (resolves from the API container AND your
+  # browser, so the stored page link opens), personal access token mock-token, space key PERF.
+  # Port 8091, not Confluence's usual 8090: afterburner-fe publishes 8090.
+  confluence-mock:
+    image: python:3.13-alpine
+    container_name: perfana-confluence-mock
+    profiles:
+      - confluence-mock
+    environment:
+      PORT: "8091"
+      CONFLUENCE_TOKEN: mock-token
+      SPACES: PERF
+    ports:
+      - "8091:8091"
+    volumes:
+      - ./monitoring/confluence-mock.py:/app/confluence-mock.py:ro
+    command: ["python3", "/app/confluence-mock.py"]
+    networks:
+      - perfana
+    restart: unless-stopped
+    healthcheck:
+      # 127.0.0.1, not localhost: busybox wget tries ::1 first and the mock listens on IPv4 only.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8091/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 #######################################################################################################################
 networks:
@@ -709,6 +929,10 @@ volumes:
   # Database and authentication
   postgres_data:
     driver: local
+    # A new volume for PG18: a PG15 data directory (the old `perfana-demo_postgres_data`)
+    # does not start under PG18. Existing installs start with an empty database; migrate
+    # with pg_upgrade if you need the old data.
+    name: perfana-demo_postgres_data_pg18
   keycloak_data:
     driver: local
   # Redis storage
@@ -716,6 +940,7 @@ volumes:
   # Existing volumes
   grafana-storage:
   pyroscope-storage:
+  tempo-storage:
   influxdb-storage:
   prometheus-storage:
   loadtest-dir:

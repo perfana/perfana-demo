@@ -1,6 +1,7 @@
 #!/bin/bash
 # Stops all services and removes volumes (all data will be lost)
-docker compose down -v
+# --profile "*" so the optional mocks and pgbouncer are stopped too
+docker compose --profile "*" down -v
 
 # Reset API keys back to placeholder
 if [ -f ./loadtest/pom.xml ]; then
@@ -8,10 +9,12 @@ if [ -f ./loadtest/pom.xml ]; then
   echo "Reset API key in loadtest/pom.xml"
 fi
 
-if [ -f ./jmeter/perfana.yaml ]; then
-  sed -i.bak 's|apiKey:.*|apiKey: "PERFANA_API_KEY_PLACEHOLDER"|' ./jmeter/perfana.yaml && rm -f ./jmeter/perfana.yaml.bak
-  echo "Reset API key in jmeter/perfana.yaml"
-fi
+for f in ./jmeter/perfana.yaml ./jmeter/perfana-k8s.yaml; do
+  if [ -f "$f" ]; then
+    sed -i.bak 's|apiKey:.*|apiKey: "PERFANA_API_KEY_PLACEHOLDER"|' "$f" && rm -f "${f}.bak"
+    echo "Reset API key in $f"
+  fi
+done
 
 # Reset organizationId back to placeholder (init-demo.sh rewrites it to the real org id)
 for f in ./provisioning/profiles.yaml ./provisioning/profile_benchmarks.yaml ./provisioning/profile_grafana_dashboards.yaml ./provisioning/template_ds_compare_configs.yaml; do
