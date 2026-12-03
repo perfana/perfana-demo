@@ -332,6 +332,13 @@ services:
       GRAFANA_BATCH_SIZE: "20"
       # Encryption
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-5b4e50551a48dcd3d31d95d1d499ab958457328ed8e92321b153a7fff2371883}
+      # Data retention (worker): raw samples, raw metric series and the 5s/1m/5m
+      # aggregates are removed daily at 05:00 UTC once older than these. Summaries,
+      # SLO results and reports are kept. Samples/metrics need worker >= 0.2.97.130,
+      # aggregate retention >= 0.2.97.131; older workers ignore these.
+      SAMPLES_RETENTION_DAYS: ${SAMPLES_RETENTION_DAYS:-90}
+      METRICS_RETENTION_DAYS: ${METRICS_RETENTION_DAYS:-365}
+      AGGREGATE_RETENTION_DAYS: ${AGGREGATE_RETENTION_DAYS:-180}
     depends_on:
       postgres:
         condition: service_healthy
