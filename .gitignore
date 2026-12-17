@@ -41,3 +41,6 @@ pgbouncer/userlist.txt
 
 # Python bytecode from running the samplers locally.
 __pycache__/
+
+# Generated TLS material for the HTTPS front door (private keys)
+https/certs/

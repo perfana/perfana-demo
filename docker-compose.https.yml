@@ -1,49 +1,41 @@
-# HTTPS for the poc-rhel-podman stack.
+# HTTPS for the poc-rhel-podman stack, using nginx.
 #
-# Caddy (https/Caddyfile) takes over the browser-facing host ports and serves
-# them over TLS. The services themselves stop publishing those ports and are
-# reached only through Caddy (or from other containers by service name).
+# nginx (https/nginx.conf) takes over the browser-facing host ports and serves them
+# over TLS. The services stop publishing those ports and are reached only through
+# nginx (or from other containers by service name).
 #
-# .env must set (see the notes in .env.example):
-#   PERFANA_HOST=<name clients use, e.g. perfana.example.internal>
-#   PERFANA_SCHEME=https
-#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
-#
-# Then rebuild the Keycloak/Grafana settings that bootstrap.sh aligns:
-#   ./stop.sh && ./start.sh && ./bootstrap.sh
+# Setup:
+#   1. .env:
+#        PERFANA_HOST=<name clients use, e.g. perfana.example.internal>
+#        PERFANA_SCHEME=https
+#        COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+#   2. Create the certificates once (local CA + server cert for PERFANA_HOST):
+#        ./https/gen-certs.sh
+#      Trust https/certs/ca.crt on every client (see the script's output).
+#   3. ./stop.sh && ./start.sh && ./bootstrap.sh
+#      bootstrap.sh aligns the Keycloak redirect URIs and the Grafana root URL.
 #
 # Requires Compose v2 (the !reset tag). podman-compose (Python) does not support it.
 # Host-side tools that call http://localhost:3001 or :8080 must use https now.
 
 services:
-  caddy:
-    image: docker.io/library/caddy:2
-    container_name: perfana-caddy
+  nginx:
+    image: docker.io/library/nginx:1.27-alpine
+    container_name: perfana-nginx
     ports:
-      - "${PERFANA_WEB_PORT:-4001}:${PERFANA_WEB_PORT:-4001}"
+      - "${PERFANA_WEB_PORT:-4001}:4001"
       - "3001:3001"
       - "8080:8080"
-      - "${GRAFANA_PORT:-3100}:${GRAFANA_PORT:-3100}"
-    environment:
-      PERFANA_HOST: ${PERFANA_HOST:-localhost}
-      PERFANA_WEB_PORT: ${PERFANA_WEB_PORT:-4001}
-      GRAFANA_PORT: ${GRAFANA_PORT:-3100}
+      - "${GRAFANA_PORT:-3100}:3100"
     volumes:
-      - ./https/Caddyfile:/etc/caddy/Caddyfile:ro,Z
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./https/nginx.conf:/etc/nginx/nginx.conf:ro,z
+      - ./https/10-resolver.sh:/docker-entrypoint.d/10-resolver.sh:ro,z
+      - ./https/certs:/etc/nginx/certs:ro,z
     networks:
       - perfana
-    depends_on:
-      perfana-web:
-        condition: service_started
-      perfana-api:
-        condition: service_started
-      keycloak:
-        condition: service_healthy
     restart: unless-stopped
 
-  # The same services no longer publish host ports; Caddy owns them.
+  # The same services no longer publish host ports; nginx owns them.
   perfana-web:
     ports: !reset []
 
@@ -55,7 +47,3 @@ services:
 
   grafana:
     ports: !reset []
-
-volumes:
-  caddy_data:
-  caddy_config:
