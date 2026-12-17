@@ -1,41 +1,36 @@
-# Caddy reverse proxy for the Perfana stack (TLS termination).
-# Hostnames come from .env: PERFANA_HOST, KEYCLOAK_HOST, GRAFANA_HOST.
+# Caddy TLS front door for the poc-rhel-podman port layout.
 #
-# Certificates (pick one):
-#   - local_certs  : Caddy's internal CA. Works without public DNS. Clients
-#                    must trust its root CA (/data/caddy/pki/authorities/local/root.crt
-#                    inside the caddy_data volume).
-#   - remove local_certs and use public DNS + ports 80/443 reachable from the
-#     internet: Caddy then gets Let's Encrypt certificates automatically.
-#   - own certificates: replace local_certs with
-#       tls /certs/fullchain.pem /certs/privkey.pem
-#     in each site block and mount the files into the caddy service.
+# Serves the same ports the stack already uses, now over TLS, so the URLs
+# built from PERFANA_SCHEME / PERFANA_HOST in docker-compose.yml are correct:
+#   PERFANA_HOST:PERFANA_WEB_PORT (default 4001)  -> perfana-web:3000
+#   PERFANA_HOST:3001                             -> perfana-api:3001
+#   PERFANA_HOST:8080                             -> keycloak:8080
+#   PERFANA_HOST:GRAFANA_PORT    (default 3100)  -> grafana:3000
+#
+# Certificates: local_certs uses Caddy's internal CA (no public DNS needed).
+# Clients must trust its root: /data/caddy/pki/authorities/local/root.crt in the
+# caddy_data volume. For a public name with Let's Encrypt, remove local_certs.
 
 {
 	local_certs
 }
 
-# Perfana UI (Next.js) and its API, served from one origin.
-{$PERFANA_HOST} {
+{$PERFANA_HOST}:{$PERFANA_WEB_PORT:4001} {
 	encode zstd gzip
+	reverse_proxy perfana-web:3000
+}
 
-	# The API lives under /api and keeps its prefix.
-	handle /api/* {
-		reverse_proxy perfana-api:3001
-	}
+{$PERFANA_HOST}:3001 {
+	reverse_proxy perfana-api:3001
+}
 
-	# Everything else is the frontend.
-	handle {
-		reverse_proxy perfana-web:3000
+{$PERFANA_HOST}:8080 {
+	reverse_proxy keycloak:8080 {
+		# Keycloak builds its public URL (issuer, redirects) from forwarded headers.
+		header_up X-Forwarded-Port {http.request.local.port}
 	}
 }
 
-# Keycloak (login).
-{$KEYCLOAK_HOST} {
-	reverse_proxy keycloak:8080
-}
-
-# Grafana (dashboards, embedded in Perfana).
-{$GRAFANA_HOST} {
+{$PERFANA_HOST}:{$GRAFANA_PORT:3100} {
 	reverse_proxy grafana:3000
 }
