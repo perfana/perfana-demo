@@ -1,0 +1,72 @@
+# HTTPS front door for the Perfana stack.
+#
+# Setup:
+#   1. Add to .env (next to docker-compose.yml):
+#        PERFANA_HOST=perfana.example.internal
+#        KEYCLOAK_HOST=auth.example.internal
+#        GRAFANA_HOST=grafana.example.internal
+#   2. Start:
+#        podman compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#
+# Caddy (https/Caddyfile) terminates TLS on :80/:443 and routes by hostname.
+# Browser-facing URLs are switched from http://localhost:* to https://<host>.
+# Container-to-container URLs (http://keycloak:8080, http://perfana-api:3001, ...)
+# are unchanged.
+#
+# Not covered here: the existing host port mappings in docker-compose.yml
+# (4000, 3001, 3000, 8080, 5432, 6379, ...) still bind on all interfaces.
+# Bind them to 127.0.0.1 there if they must not be reachable from the network.
+
+services:
+  caddy:
+    image: docker.io/library/caddy:2
+    container_name: perfana-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PERFANA_HOST: ${PERFANA_HOST:?set PERFANA_HOST in .env}
+      KEYCLOAK_HOST: ${KEYCLOAK_HOST:?set KEYCLOAK_HOST in .env}
+      GRAFANA_HOST: ${GRAFANA_HOST:?set GRAFANA_HOST in .env}
+    volumes:
+      - ./https/Caddyfile:/etc/caddy/Caddyfile:ro,Z
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - perfana
+    depends_on:
+      - perfana-web
+      - perfana-api
+      - keycloak
+      - grafana
+    restart: unless-stopped
+
+  perfana-web:
+    environment:
+      RUNTIME_API_URL: https://${PERFANA_HOST}/api
+      RUNTIME_KEYCLOAK_URL: https://${KEYCLOAK_HOST}
+      NEXT_PUBLIC_API_URL: https://${PERFANA_HOST}/api
+      NEXT_PUBLIC_KEYCLOAK_URL: https://${KEYCLOAK_HOST}
+      NEXT_PUBLIC_CSP_FRAME_SRC: https://${GRAFANA_HOST} https://${KEYCLOAK_HOST}
+
+  perfana-api:
+    environment:
+      FRONTEND_URL: https://${PERFANA_HOST}
+      CORS_ALLOWED_ORIGINS: https://${PERFANA_HOST}
+      KEYCLOAK_ACCEPTED_ISSUERS: "http://keycloak:8080/realms/perfana-prod,https://${KEYCLOAK_HOST}/realms/perfana-prod"
+
+  keycloak:
+    environment:
+      KC_HOSTNAME: https://${KEYCLOAK_HOST}
+      # Internal callers (perfana-api, grafana token/userinfo) keep using
+      # http://keycloak:8080 instead of the public hostname.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: https://${GRAFANA_HOST}/
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://${KEYCLOAK_HOST}/realms/perfana-prod/protocol/openid-connect/auth
+
+volumes:
+  caddy_data:
+  caddy_config:
