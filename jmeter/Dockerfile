@@ -17,7 +17,7 @@ RUN apt-get update && \
 # Install BreakTest (JMeter-compatible fork) from its GitHub release
 RUN set -eux; \
     wget --tries=3 --timeout=60 -O breaktest-${BREAKTEST_VERSION}.tgz \
-        "https://github.com/Breaking-IT/breaktest/releases/download/${BREAKTEST_VERSION}/breaktest-${BREAKTEST_VERSION}.tgz" && \
+        "https://github.com/Breaking-IT/breaktest-jmeter/releases/download/${BREAKTEST_VERSION}/breaktest-${BREAKTEST_VERSION}.tgz" && \
     echo "${BREAKTEST_SHA512}  breaktest-${BREAKTEST_VERSION}.tgz" | sha512sum -c - && \
     tar -xzf breaktest-${BREAKTEST_VERSION}.tgz -C /opt && \
     rm breaktest-${BREAKTEST_VERSION}.tgz
