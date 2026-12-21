@@ -5,14 +5,19 @@
 
 TEST_RUN_ID="$1"
 
+# Load shape; override per demo with JMETER_THREADS / JMETER_RAMP_TIME / JMETER_DURATION (seconds).
+THREADS="${JMETER_THREADS:-10}"
+RAMP_TIME="${JMETER_RAMP_TIME:-60}"
+DURATION="${JMETER_DURATION:-360}"
+
 for f in /tests/src/test/jmeter/${JMETER_TEST}; do
   breaktest.sh -n -t "$f" \
     -JHOST=afterburner-fe \
     -JPORT=8080 \
     -JPROTOCOL=http \
-    -JTHREADS=10 \
-    -JRAMP_TIME=60 \
-    -JDURATION=360 \
+    -JTHREADS="$THREADS" \
+    -JRAMP_TIME="$RAMP_TIME" \
+    -JDURATION="$DURATION" \
     -JrunId="$TEST_RUN_ID" \
     -Jtest.testRunId="$TEST_RUN_ID" \
     -JtimescaleHost=host.docker.internal \

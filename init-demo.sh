@@ -296,6 +296,10 @@ else
       sed -i.bak "s|apiKey:.*|apiKey: \"$api_key\"|" ./jmeter/perfana-k8s.yaml && rm -f ./jmeter/perfana-k8s.yaml.bak
       echo "       API key injected into jmeter/perfana-k8s.yaml"
     fi
+    if [ -f ./jmeter/perfana-backend-delay.yaml ]; then
+      sed -i.bak "s|apiKey:.*|apiKey: \"$api_key\"|" ./jmeter/perfana-backend-delay.yaml && rm -f ./jmeter/perfana-backend-delay.yaml.bak
+      echo "       API key injected into jmeter/perfana-backend-delay.yaml"
+    fi
   else
     echo "       WARNING: Could not create API key. You may need to configure it manually."
   fi

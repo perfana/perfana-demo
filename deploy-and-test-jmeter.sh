@@ -3,12 +3,17 @@ set -o pipefail
 set -o nounset
 
 if [ $# -ne 1 ]; then
-  echo "Supply one option: 'baseline', 'cpu', 'backend', 'pool', or 'custom'."
+  echo "Supply one option: 'baseline', 'cpu', 'backend', 'pool', 'backend-delay', or 'custom'."
   exit 1
 fi
 
 # Function to restart afterburner services
 COMPOSE_FILE="docker-compose.yml"
+
+# perfana-cli config inside the jmetertest container, and the JMeter load shape (seconds).
+# The backend-delay option overrides these.
+PERFANA_CONFIG="/tests/perfana.yaml"
+JMETER_DURATION=360
 
 restart_afterburner() {
     docker compose -f "$COMPOSE_FILE" stop afterburner-fe
@@ -57,6 +62,20 @@ while (( "$#" )); do
       restart_afterburner
       break
     ;;
+    backend-delay)
+      echo "Backend-delay demo: halfway through the run the supplier backends get slower (own workload, backendDelay)."
+      echo "Compare the two halves in the Distributed Tracing card: Traces Diff > Two time ranges in this run."
+      export SUT_VERSION=2.4.3-good-baseline
+      export GIT_SHA=4e2db5f
+      export ANNOTATIONS="Demo: supplier stock and pricing APIs slow down halfway through the run"
+      export JMETER_TEST="backend-delay-demo.jmx"
+      PERFANA_CONFIG="/tests/perfana-backend-delay.yaml"
+      JMETER_DURATION=600
+      # WireMock serves the supplier APIs that afterburner-be calls.
+      docker compose -f "$COMPOSE_FILE" up -d wiremock
+      restart_afterburner
+      break
+    ;;
     custom)
       if [ -z "${SUT_VERSION:-}" ]; then
         echo "Error: SUT_VERSION must be set when using 'custom'." >&2
@@ -72,7 +91,7 @@ while (( "$#" )); do
     ;;
     *)
       echo "Error: Unsupported parameter '$1'" >&2
-      echo "Valid options are: 'baseline', 'cpu', 'backend', 'pool', and 'custom'."
+      echo "Valid options are: 'baseline', 'cpu', 'backend', 'pool', 'backend-delay', and 'custom'."
       exit 1
       shift
       break
@@ -136,8 +155,9 @@ docker compose -f "$COMPOSE_FILE" exec \
   -e GIT_SHA="${GIT_SHA}" \
   -e ANNOTATIONS="${ANNOTATIONS}" \
   -e JMETER_TEST="${JMETER_TEST}" \
+  -e JMETER_DURATION="${JMETER_DURATION}" \
   jmetertest perfana-cli run start \
-    --config /tests/perfana.yaml \
+    --config "${PERFANA_CONFIG}" \
     --version "${SUT_VERSION}" \
     --annotation "${ANNOTATIONS}"
 

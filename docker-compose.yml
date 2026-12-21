@@ -690,6 +690,10 @@ services:
       "spring.sleuth.propagation.tag.whitelisted-keys": "perfana-test-run-id,perfana-request-name"
       "spring.sleuth.propagation-keys": "perfana-test-run-id,perfana-request-name"
       "spring.sleuth.baggage-keys": "perfana-test-run-id,perfana-request-name"
+      # Backend services afterburner-be calls via /remote/call. Only the backend-delay demo
+      # (jmeter/perfana-backend-delay.yaml) uses this; the WireMock stubs are set by
+      # jmeter/wiremock-backend.sh.
+      "afterburner.remote.call.base_url": "http://wiremock:8080"
       "afterburner.datasource.employee.jdbc-url": "jdbc:mariadb://mariadb:3306/employees"
       "afterburner.datasource.employee.username": "root"
       "afterburner.datasource.employee.password": "perfana"
@@ -837,6 +841,9 @@ services:
       - ./jmeter/perfana.yaml:/tests/perfana.yaml
       # Series-grouping test setup; see docs/series-grouping-test.md.
       - ./jmeter/perfana-k8s.yaml:/tests/perfana-k8s.yaml
+      # Backend-delay demo (trace comparison + scheduled event); see docs/backend-delay-event-demo.md.
+      - ./jmeter/perfana-backend-delay.yaml:/tests/perfana-backend-delay.yaml
+      - ./jmeter/wiremock-backend.sh:/tests/wiremock-backend.sh
       - ./jmeter/run-jmeter.sh:/tests/run-jmeter.sh
       - ./jmeter/src/test/jmeter:/tests/src/test/jmeter
       - ./jmeter/src/test/resources:/tests/src/test/resources
