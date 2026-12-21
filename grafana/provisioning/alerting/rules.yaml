@@ -1,0 +1,52 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: http-connection-pool
+    folder: Perfana demo alerts
+    interval: 10s
+    rules:
+      # Fires per system, environment, service and HTTP client when more than 80% of the
+      # client's connection pool is leased. The 'pool' demo version
+      # (./deploy-and-test-jmeter.sh pool) runs with the default httpclient pool size and
+      # trips it; the baseline stays below it. Grouping by system_under_test and
+      # test_environment puts those labels on the alert, which is how Perfana finds the
+      # running test to attach the event to.
+      - uid: perfana-demo-http-conn-pool-usage
+        title: High HTTP connection pool usage
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                100 * avg by (system_under_test, test_environment, service, httpclient)
+                (httpcomponents_httpclient_pool_total_connections{state="leased"})
+                / avg by (system_under_test, test_environment, service, httpclient)
+                (clamp_min(httpcomponents_httpclient_pool_total_max, 1))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [80]
+        noDataState: OK
+        execErrState: OK
+        for: 30s
+        annotations:
+          summary: 'HTTP connection pool of {{ $labels.service }} ({{ $labels.httpclient }}) over 80% in use'
+          description: '{{ humanize $values.A.Value }}% of the {{ $labels.httpclient }} HTTP connection pool of {{ $labels.service }} is leased.'
+          __dashboardUid__: spring-boot-kubernetes-httpconpool-mimir
+          __panelId__: '106'
+        labels:
+          severity: warning
+        isPaused: false

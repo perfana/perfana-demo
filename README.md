@@ -149,6 +149,14 @@ Run a baseline first, then disable baseline mode in Perfana and run one of the i
 
 A 10-minute run under its own workload, `backendDelay`. Halfway through, perfana-cli's scheduler makes the WireMock supplier APIs behind afterburner-be slower and posts an event, **Increased backend response times**, to the run. In the run's **Distributed Tracing** card, **Traces Diff > Two time ranges in this run** shows the backend spans that slowed down. See [docs/backend-delay-event-demo.md](docs/backend-delay-event-demo.md).
 
+### Grafana alert demo: HTTP connection pool alert as an event
+
+```sh
+./deploy-and-test-jmeter.sh pool
+```
+
+Grafana's alert rule **High HTTP connection pool usage** fires when more than 80% of a service's HTTP connection pool is leased for 30 seconds, and its contact point sends the alert to Perfana's webhook. Perfana adds it as an event to the running test, linked to the panel on the **HTTP connection pool** dashboard. See [docs/grafana-alert-demo.md](docs/grafana-alert-demo.md).
+
 ### Connection pooling with PgBouncer (optional)
 
 PgBouncer is included but **disabled by default** — the single-node demo connects
