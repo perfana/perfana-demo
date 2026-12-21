@@ -26,10 +26,13 @@ groups:
               refId: A
               instant: true
               range: false
-              # Averaged over a minute: a scrape catches the leased count at one instant,
-              # and a single dip below the threshold would reset the 'for' timer.
+              # Peak over the last minute: a scrape catches the leased count at one
+              # instant, and afterburner's calls are short, so even a saturated pool of 2
+              # (with requests waiting) often reads 0 or 1. Neither the raw value nor a
+              # 1-minute average stays above 80% long enough for the 'for' timer; the peak
+              # does. On the demo's metrics the normal pool of 60 never reaches it.
               expr: >-
-                avg_over_time((
+                max_over_time((
                   100 * avg by (system_under_test, test_environment, service, httpclient)
                   (httpcomponents_httpclient_pool_total_connections{state="leased"})
                   / avg by (system_under_test, test_environment, service, httpclient)

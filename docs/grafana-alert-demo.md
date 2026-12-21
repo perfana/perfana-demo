@@ -6,7 +6,7 @@ Grafana raises an alert when a service's HTTP connection pool runs full, and sen
 
 | Piece | What it does |
 |-------|--------------|
-| `grafana/provisioning/alerting/rules.yaml` | Alert rule **High HTTP connection pool usage** in folder *Perfana demo alerts*, evaluated every 10 s. It fires when the 1-minute average of an HTTP client's leased connections is over 80% of its pool for 30 s, per `system_under_test`, `test_environment`, `service` and `httpclient`. The query is the one behind the *HTTP connection pool in use* panel of the **HTTP connection pool** dashboard, and the alert links to that panel. |
+| `grafana/provisioning/alerting/rules.yaml` | Alert rule **High HTTP connection pool usage** in folder *Perfana demo alerts*, evaluated every 10 s. It fires when the 1-minute peak of an HTTP client's leased connections is over 80% of its pool for 30 s, per `system_under_test`, `test_environment`, `service` and `httpclient`. The query is the one behind the *HTTP connection pool in use* panel of the **HTTP connection pool** dashboard, and the alert links to that panel. |
 | `grafana/provisioning/alerting/contactpoints.yaml` | Contact point **perfana**: a webhook to `http://perfana-api:3001/api/webhooks/alerts/alertmanager` with a Perfana API key as Bearer token. |
 | `grafana/provisioning/alerting/policies.yaml` | Routes every alert to **perfana**, each alert on its own, without waiting. |
 | `scripts/configure-grafana-alerting.sh` | Writes the API key into the contact point and reloads Grafana's alerting provisioning. `init-demo.sh` runs it with the key it creates. |
@@ -21,7 +21,7 @@ After `./init-demo.sh`:
 ./deploy-and-test-jmeter.sh pool
 ```
 
-This version of afterburner (`2.4.3-default-http-conn-pool`) gives its remote-call HTTP client a pool of 2 connections instead of 60, so the `/remote/call-many` requests in the webshop tests keep it full. Within about a minute and a half of the load starting (a 1-minute average over 80%, held for 30 seconds), the run gets an event titled **High HTTP connection pool usage**, with the service, HTTP client and percentage in its description and tags. Run `./deploy-and-test-jmeter.sh baseline` to compare.
+This version of afterburner (`2.4.3-default-http-conn-pool`) gives its remote-call HTTP client a pool of 2 connections instead of 60, so the `/remote/call-many` requests in the webshop tests keep it full. Within about a minute and a half of the load starting (a 1-minute peak over 80%, held for 30 seconds), the run gets an event titled **High HTTP connection pool usage**, with the service, HTTP client and percentage in its description and tags. Run `./deploy-and-test-jmeter.sh baseline` to compare. Let the alert clear (about a minute after the load stops) before you run `pool` again, or Grafana does not send a new notification for the next run.
 
 To make an alert abort the test as well, add an alert tag filter of type *abort* for source `alertmanager` in Perfana, for example on tag `alertname`.
 
