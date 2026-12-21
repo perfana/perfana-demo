@@ -7,8 +7,10 @@ groups:
     rules:
       # Fires per system, environment, service and HTTP client when more than 80% of the
       # client's connection pool is leased. The 'pool' demo version
-      # (./deploy-and-test-jmeter.sh pool) runs with the default httpclient pool size and
-      # trips it; the baseline stays below it. Grouping by system_under_test and
+      # (./deploy-and-test-jmeter.sh pool, afterburner 2.4.3-default-http-conn-pool) sizes
+      # afterburner's remote-call pool at 2 connections instead of 60, so the webshop
+      # tests' /remote/call-many requests keep it full and trip the alert; the baseline's
+      # 60 stays far below it. Grouping by system_under_test and
       # test_environment puts those labels on the alert, which is how Perfana finds the
       # running test to attach the event to.
       - uid: perfana-demo-http-conn-pool-usage
@@ -24,11 +26,15 @@ groups:
               refId: A
               instant: true
               range: false
+              # Averaged over a minute: a scrape catches the leased count at one instant,
+              # and a single dip below the threshold would reset the 'for' timer.
               expr: >-
-                100 * avg by (system_under_test, test_environment, service, httpclient)
-                (httpcomponents_httpclient_pool_total_connections{state="leased"})
-                / avg by (system_under_test, test_environment, service, httpclient)
-                (clamp_min(httpcomponents_httpclient_pool_total_max, 1))
+                avg_over_time((
+                  100 * avg by (system_under_test, test_environment, service, httpclient)
+                  (httpcomponents_httpclient_pool_total_connections{state="leased"})
+                  / avg by (system_under_test, test_environment, service, httpclient)
+                  (clamp_min(httpcomponents_httpclient_pool_total_max, 1))
+                )[1m:10s])
           - refId: C
             datasourceUid: __expr__
             model:
