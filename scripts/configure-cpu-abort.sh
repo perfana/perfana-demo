@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#
+# Make Perfana abort a running stresstest when Grafana's "Docker container CPU over 70%"
+# alert fires. Creates the same rule as "Abort test runs on alerts" on
+# the Alerts tab of PerfanaWebshop. An abort rule for the stresstest that is already there
+# is left as it is.
+#
+# deploy-and-test-jmeter.sh runs this before a stresstest. By hand:
+#
+#   ./scripts/configure-cpu-abort.sh <perfana-api-key>
+#
+set -euo pipefail
+
+api_key="${1:-}"
+if [ -z "$api_key" ]; then
+  echo "Usage: $0 <perfana-api-key>" >&2
+  exit 1
+fi
+
+api="${PERFANA_API_URL:-http://localhost:3001}/api"
+system=PerfanaWebshop
+# The title of the alert in grafana/provisioning/alerting/rules.yaml. It fires for every
+# container, so any busy container ends the test.
+alert="Docker container CPU over 70%"
+
+call() { curl -sS --fail-with-body -H "Authorization: Bearer $api_key" -H 'Content-Type: application/json' "$@"; }
+
+if ! sut_id=$(call "$api/systems-under-test" | jq -er --arg name "$system" 'first(.[] | select(.name == $name) | .id)'); then
+  echo "Could not find $system in Perfana: is Perfana running, and is the API key valid?" >&2
+  exit 1
+fi
+
+rule=$(jq -n --arg sut "$sut_id" --arg alert "$alert" '{
+  filterType: "abort", alertSource: "alertmanager",
+  tagKey: "alertname", tagValue: $alert,
+  systemUnderTestId: $sut, testEnvironment: "acc", workload: "stresstest"
+}')
+
+existing=$(call "$api/alert-tag-filters" | jq -r --argjson rule "$rule" '
+  ($rule | del(.tagKey, .tagValue)) as $scope
+  | first(.[] | select(contains($scope)) | "\(.tagKey) = \(.tagValue)") // empty')
+
+if [ -n "$existing" ]; then
+  echo "Abort rule already set: stresstest stops on an alert with $existing"
+else
+  call -X POST "$api/alert-tag-filters" -d "$rule" > /dev/null
+  echo "Abort rule created: stresstest stops on an alert with alertname = $alert"
+fi

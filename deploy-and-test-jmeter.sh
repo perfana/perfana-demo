@@ -3,7 +3,7 @@ set -o pipefail
 set -o nounset
 
 if [ $# -ne 1 ]; then
-  echo "Supply one option: 'baseline', 'cpu', 'backend', 'pool', 'backend-delay', or 'custom'."
+  echo "Supply one option: 'baseline', 'cpu', 'backend', 'pool', 'backend-delay', 'stresstest', or 'custom'."
   exit 1
 fi
 
@@ -11,9 +11,13 @@ fi
 COMPOSE_FILE="docker-compose.yml"
 
 # perfana-cli config inside the jmetertest container, and the JMeter load shape (seconds).
-# The backend-delay option overrides these.
+# The backend-delay and stresstest options override these.
 PERFANA_CONFIG="/tests/perfana.yaml"
 JMETER_DURATION=360
+JMETER_THREADS=10
+JMETER_RAMP_TIME=60
+# Only perfana-stresstest.yaml reads this; the other configs hold the key themselves.
+PERFANA_API_KEY=""
 
 restart_afterburner() {
     docker compose -f "$COMPOSE_FILE" stop afterburner-fe
@@ -76,6 +80,22 @@ while (( "$#" )); do
       restart_afterburner
       break
     ;;
+    stresstest)
+      echo "Stress test: traffic grows until the CPU alert fires and Perfana aborts the run (own workload, stresstest)."
+      export SUT_VERSION=2.4.3-good-baseline
+      export GIT_SHA=4e2db5f
+      export ANNOTATIONS="Stress test: load grows until the CPU alert aborts the run"
+      export JMETER_TEST="stresstest.jmx"
+      PERFANA_CONFIG="/tests/perfana-stresstest.yaml"
+      # Users, added evenly over the ramp-up.
+      JMETER_THREADS="${STRESS_THREADS:-300}"
+      JMETER_RAMP_TIME=840
+      JMETER_DURATION=900
+      PERFANA_API_KEY="$(sed -n 's/^ *apiKey: *"\(.*\)"/\1/p' jmeter/perfana.yaml | head -1)"
+      ./scripts/configure-cpu-abort.sh "$PERFANA_API_KEY" || exit 1
+      restart_afterburner
+      break
+    ;;
     custom)
       if [ -z "${SUT_VERSION:-}" ]; then
         echo "Error: SUT_VERSION must be set when using 'custom'." >&2
@@ -91,7 +111,7 @@ while (( "$#" )); do
     ;;
     *)
       echo "Error: Unsupported parameter '$1'" >&2
-      echo "Valid options are: 'baseline', 'cpu', 'backend', 'pool', 'backend-delay', and 'custom'."
+      echo "Valid options are: 'baseline', 'cpu', 'backend', 'pool', 'backend-delay', 'stresstest', and 'custom'."
       exit 1
       shift
       break
@@ -156,6 +176,9 @@ docker compose -f "$COMPOSE_FILE" exec \
   -e ANNOTATIONS="${ANNOTATIONS}" \
   -e JMETER_TEST="${JMETER_TEST}" \
   -e JMETER_DURATION="${JMETER_DURATION}" \
+  -e JMETER_THREADS="${JMETER_THREADS}" \
+  -e JMETER_RAMP_TIME="${JMETER_RAMP_TIME}" \
+  -e PERFANA_API_KEY="${PERFANA_API_KEY}" \
   jmetertest perfana-cli run start \
     --config "${PERFANA_CONFIG}" \
     --version "${SUT_VERSION}" \
@@ -166,7 +189,8 @@ EXIT_CODE=$?
 if [ $EXIT_CODE -eq 0 ]; then
     echo ""
     echo "=========================================="
-    echo "JMeter test completed successfully!"
+    # perfana-cli also exits with 0 when Perfana aborts the run, so this is not a verdict.
+    echo "JMeter test ended. Perfana shows the result of the run."
     echo "=========================================="
 else
     echo ""
