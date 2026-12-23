@@ -39,9 +39,9 @@ It is on the **Alerts** tab of PerfanaWebshop's configuration, under **Abort tes
 | Field | Value |
 |---|---|
 | Alert source | `alertmanager` (Grafana's alerts arrive in that format) |
-| Tag key | `container_name` |
-| Tag value | `perfana-demo-afterburner-fe-1` |
+| Tag key | `alertname` |
+| Tag value | `Docker container CPU over 70%` |
 | Environment | `acc` |
 | Workload | `stresstest` |
 
-A rule matches one tag. `alertname` would also work, but the alert fires for every container, so a busy database could then end the test. The other workloads have no abort rule: for them the alert is only an event.
+The alert fires for every container, so another busy container, such as the database, also ends the test. The other workloads have no abort rule: for them the alert is only an event.

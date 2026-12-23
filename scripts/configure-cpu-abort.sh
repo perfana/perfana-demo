@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Make Perfana abort a running stresstest when Grafana's "Docker container CPU over 70%"
-# alert fires for afterburner-fe. Creates the same rule as "Abort test runs on alerts" on
+# alert fires. Creates the same rule as "Abort test runs on alerts" on
 # the Alerts tab of PerfanaWebshop. An abort rule for the stresstest that is already there
-# is left as it is, also when you replaced this one with your own.
+# is left as it is.
 #
 # deploy-and-test-jmeter.sh runs this before a stresstest. By hand:
 #
@@ -19,9 +19,9 @@ fi
 
 api="${PERFANA_API_URL:-http://localhost:3001}/api"
 system=PerfanaWebshop
-# An abort rule matches one tag. container_name rather than alertname, because the alert
-# also fires for the other containers: a busy database should not end the test.
-container="${COMPOSE_PROJECT_NAME:-perfana-demo}-afterburner-fe-1"
+# The title of the alert in grafana/provisioning/alerting/rules.yaml. It fires for every
+# container, so any busy container ends the test.
+alert="Docker container CPU over 70%"
 
 call() { curl -sS --fail-with-body -H "Authorization: Bearer $api_key" -H 'Content-Type: application/json' "$@"; }
 
@@ -30,9 +30,9 @@ if ! sut_id=$(call "$api/systems-under-test" | jq -er --arg name "$system" 'firs
   exit 1
 fi
 
-rule=$(jq -n --arg sut "$sut_id" --arg container "$container" '{
+rule=$(jq -n --arg sut "$sut_id" --arg alert "$alert" '{
   filterType: "abort", alertSource: "alertmanager",
-  tagKey: "container_name", tagValue: $container,
+  tagKey: "alertname", tagValue: $alert,
   systemUnderTestId: $sut, testEnvironment: "acc", workload: "stresstest"
 }')
 
@@ -44,5 +44,5 @@ if [ -n "$existing" ]; then
   echo "Abort rule already set: stresstest stops on an alert with $existing"
 else
   call -X POST "$api/alert-tag-filters" -d "$rule" > /dev/null
-  echo "Abort rule created: stresstest stops on the CPU alert of $container"
+  echo "Abort rule created: stresstest stops on an alert with alertname = $alert"
 fi
