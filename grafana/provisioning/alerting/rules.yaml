@@ -1,0 +1,367 @@
+# Grafana alert rules that send Perfana an event while a test runs. Each rule follows a
+# requirement in provisioning/profile_benchmarks.yaml: same metric, same limit, linked to the
+# same dashboard panel. Every alert keeps system_under_test and test_environment as labels,
+# which is how Perfana finds the running test. A benchmark (a limit relative to the baseline
+# run) has no fixed value to alert on, so SLOs with only a benchmark have no rule here.
+# The profile's ramp-up exclusion and workload regex do not apply to alerts either.
+apiVersion: 1
+groups:
+# JVM pauses, from the "JVM memory management G1GC" SLOs (max pause < 0.6 s for major
+# and < 0.1 s for minor GCs). jvm_gc_pause_seconds_max is Micrometer's decaying maximum,
+# so it stays up for about two minutes after a long pause.
+- orgId: 1
+  name: jvm-garbage-collection
+  folder: Perfana demo alerts
+  interval: 10s
+  rules:
+  - uid: perfana-demo-major-gc-pause
+    title: Long major GC pause
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: max by (system_under_test, test_environment, service) (jvm_gc_pause_seconds_max{action="end of major GC"})
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.6
+    noDataState: OK
+    execErrState: OK
+    for: 0s
+    annotations:
+      summary: Major GC pause of {{ $labels.service }} over 0.6 s
+      description: A major garbage collection of {{ $labels.service }} paused the JVM for {{ printf "%.2f" $values.A.Value }} s.
+      __dashboardUid__: spring-boot-kubernetes-jvm-g1gc-mimir
+      __panelId__: '178'
+    labels:
+      severity: warning
+    isPaused: false
+  - uid: perfana-demo-minor-gc-pause
+    title: Long minor GC pause
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: max by (system_under_test, test_environment, service) (jvm_gc_pause_seconds_max{action="end of minor GC"})
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.1
+    noDataState: OK
+    execErrState: OK
+    for: 30s
+    annotations:
+      summary: Minor GC pauses of {{ $labels.service }} over 0.1 s
+      description: Minor garbage collections of {{ $labels.service }} paused the JVM for up to {{ printf "%.2f" $values.A.Value }} s.
+      __dashboardUid__: spring-boot-kubernetes-jvm-g1gc-mimir
+      __panelId__: '151'
+    labels:
+      severity: warning
+    isPaused: false
+# From the "HTTP connection pool in use" SLO (max < 90%). The peak over the last minute,
+# because a saturated pool of 2 (the 'pool' demo version, ./deploy-and-test-jmeter.sh pool)
+# often reads 0 or 1 at the moment of a scrape; on the demo's metrics the normal pool of
+# 60 never reaches 90%.
+- orgId: 1
+  name: http-connection-pool
+  folder: Perfana demo alerts
+  interval: 10s
+  rules:
+  - uid: perfana-demo-http-conn-pool-usage
+    title: High HTTP connection pool usage
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: "max_over_time((\n  100 * avg by (system_under_test, test_environment, service, httpclient)\n  (httpcomponents_httpclient_pool_total_connections{state=\"leased\"})\n  / avg by (system_under_test,\
+          \ test_environment, service, httpclient)\n  (clamp_min(httpcomponents_httpclient_pool_total_max, 1))\n)[1m:10s])"
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 90
+    noDataState: OK
+    execErrState: OK
+    for: 30s
+    annotations:
+      summary: HTTP connection pool of {{ $labels.service }} ({{ $labels.httpclient }}) over 90% in use
+      description: '{{ printf "%.0f" $values.A.Value }}% of the {{ $labels.httpclient }} HTTP connection pool of {{ $labels.service }} is leased.'
+      __dashboardUid__: spring-boot-kubernetes-httpconpool-mimir
+      __panelId__: '106'
+    labels:
+      severity: warning
+    isPaused: false
+# From the Hikari "Pending connections" SLO (max < 10).
+- orgId: 1
+  name: database-connection-pool
+  folder: Perfana demo alerts
+  interval: 10s
+  rules:
+  - uid: perfana-demo-hikari-pending
+    title: Requests waiting for a database connection
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: max by (system_under_test, test_environment, service, pool) (hikaricp_connections_pending)
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 10
+    noDataState: OK
+    execErrState: OK
+    for: 30s
+    annotations:
+      summary: More than 10 requests of {{ $labels.service }} wait for a {{ $labels.pool }} connection
+      description: '{{ printf "%.0f" $values.A.Value }} requests of {{ $labels.service }} are waiting for a connection from database pool {{ $labels.pool }}.'
+      __dashboardUid__: spring-boot-kubernetes-hickari-cp-mimir
+      __panelId__: '19'
+    labels:
+      severity: warning
+    isPaused: false
+# From the Kubernetes SLOs: CPU throttling (max < 50%) and pods' CPU of limit (avg < 70%).
+# Kubernetes metrics name the namespace, not the system, so the namespace becomes
+# test_environment and system_under_test is set on the rule: in this demo the pods of
+# k8s-pod-mock belong to PerfanaWebshop in namespace acc.
+- orgId: 1
+  name: kubernetes
+  folder: Perfana demo alerts
+  interval: 30s
+  rules:
+  - uid: perfana-demo-k8s-cpu-throttling
+    title: Kubernetes CPU throttling
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: label_replace(100 * max by (namespace, pod, container_name) (rate(container_cpu_cfs_throttled_periods_total{container_name!="POD", image!=""}[1m]) / rate(container_cpu_cfs_periods_total{container_name!="POD",
+          image!=""}[1m])), "test_environment", "$1", "namespace", "(.*)")
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 50
+    noDataState: OK
+    execErrState: OK
+    for: 1m
+    annotations:
+      summary: CPU of pod {{ $labels.pod }} throttled over 50%
+      description: '{{ printf "%.0f" $values.A.Value }}% of the CPU periods of container {{ $labels.container_name }} in pod {{ $labels.pod }} were throttled.'
+      __dashboardUid__: kubernetes-namespace-resources-mimir
+      __panelId__: '22'
+    labels:
+      severity: warning
+      system_under_test: PerfanaWebshop
+    isPaused: false
+  - uid: perfana-demo-k8s-pod-cpu-of-limit
+    title: Kubernetes pods CPU over 70% of limit
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: label_replace(100 * avg by (namespace) (sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!="POD", image!=""}[2m])) / sum by (namespace, pod) (kube_pod_container_resource_limits{resource="cpu"})),
+          "test_environment", "$1", "namespace", "(.*)")
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 70
+    noDataState: OK
+    execErrState: OK
+    for: 2m
+    annotations:
+      summary: Pods in {{ $labels.namespace }} use over 70% of their CPU limit
+      description: The pods in namespace {{ $labels.namespace }} use {{ printf "%.0f" $values.A.Value }}% of their CPU limit on average.
+      __dashboardUid__: kubernetes-pod-metrics-mimir
+      __panelId__: '99'
+    labels:
+      severity: warning
+      system_under_test: PerfanaWebshop
+    isPaused: false
+# From the Docker "CPU" SLO (avg < 70%), on telegraf's docker_container_cpu. Averaged over
+# the last minute, held for two minutes.
+- orgId: 1
+  name: docker-containers
+  folder: Perfana demo alerts
+  interval: 30s
+  rules:
+  - uid: perfana-demo-docker-cpu
+    title: Docker container CPU over 70%
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: influxdb-telegraf
+      model:
+        refId: A
+        rawQuery: true
+        resultFormat: time_series
+        query: SELECT mean("usage_percent") FROM "30d"."docker_container_cpu" WHERE $timeFilter GROUP BY time(10s), "system_under_test", "test_environment", "container_name" fill(none)
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: mean
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 70
+    noDataState: OK
+    execErrState: OK
+    for: 2m
+    annotations:
+      summary: Container {{ $labels.container_name }} uses over 70% CPU
+      description: Container {{ $labels.container_name }} used {{ printf "%.0f" $values.B.Value }}% CPU on average over the last minute.
+      __dashboardUid__: docker-telegraf-influxdb
+      __panelId__: '1'
+    labels:
+      severity: warning
+    isPaused: false
+# From the Gatling "Response times 99th percentile" SLO (avg < 1000 ms), per request.
+# Gatling's InfluxDB tags are systemUnderTest and testEnvironment, which Perfana accepts
+# as well as system_under_test and test_environment.
+- orgId: 1
+  name: gatling
+  folder: Perfana demo alerts
+  interval: 10s
+  rules:
+  - uid: perfana-demo-gatling-p99
+    title: Gatling 99th percentile response time over 1 s
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 60
+        to: 0
+      datasourceUid: influxdb-gatling
+      model:
+        refId: A
+        rawQuery: true
+        resultFormat: time_series
+        query: SELECT mean("cq_99pct_response_time") FROM "30d"."gatling-percentiles" WHERE "result" = 'OK' AND $timeFilter GROUP BY time(10s), "systemUnderTest", "testEnvironment", "simulation", "name"
+          fill(none)
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: mean
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 1000
+    noDataState: OK
+    execErrState: OK
+    for: 1m
+    annotations:
+      summary: 99th percentile of {{ $labels.name }} over 1000 ms
+      description: The 99th percentile response time of {{ $labels.name }} in {{ $labels.simulation }} was {{ printf "%.0f" $values.B.Value }} ms over the last minute.
+      __dashboardUid__: gatling-overview-influxdb
+      __panelId__: '31'
+    labels:
+      severity: warning
+    isPaused: false

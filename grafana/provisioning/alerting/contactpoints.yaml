@@ -2,12 +2,18 @@ apiVersion: 1
 contactPoints:
   - orgId: 1
     name: perfana
-    is_default: true
     receivers:
+      # Perfana's Alertmanager-format webhook. Grafana's unified alerting webhook sends the
+      # same payload, and Perfana turns every firing alert whose labels carry
+      # system_under_test and test_environment into an event on that system's running test.
+      # The endpoint needs a Perfana API key: init-demo.sh (or
+      # scripts/configure-grafana-alerting.sh) writes it into authorization_credentials
+      # and reloads Grafana's alerting provisioning.
       - uid: perfana
         type: webhook
+        disableResolveMessage: true
         settings:
           httpMethod: POST
-          url: http://perfana-fe:3000/api/grafana-alerts
-          username: perfana
-          password: perfana
+          url: http://perfana-api:3001/api/webhooks/alerts/alertmanager
+          authorization_scheme: Bearer
+          authorization_credentials: "set-by-init-demo"

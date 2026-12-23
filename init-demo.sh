@@ -300,6 +300,8 @@ else
       sed -i.bak "s|apiKey:.*|apiKey: \"$api_key\"|" ./jmeter/perfana-backend-delay.yaml && rm -f ./jmeter/perfana-backend-delay.yaml.bak
       echo "       API key injected into jmeter/perfana-backend-delay.yaml"
     fi
+    ./scripts/configure-grafana-alerting.sh "$api_key" \
+      || echo "       WARNING: Could not configure the Perfana contact point in Grafana"
   else
     echo "       WARNING: Could not create API key. You may need to configure it manually."
   fi
