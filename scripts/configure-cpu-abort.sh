@@ -2,7 +2,8 @@
 #
 # Make Perfana abort a running stresstest when Grafana's "Docker container CPU over 70%"
 # alert fires for afterburner-fe. Creates the same rule as "Abort test runs on alerts" on
-# the Alerts tab of PerfanaWebshop, unless it is already there.
+# the Alerts tab of PerfanaWebshop. An abort rule for the stresstest that is already there
+# is left as it is, also when you replaced this one with your own.
 #
 # deploy-and-test-jmeter.sh runs this before a stresstest. By hand:
 #
@@ -35,8 +36,12 @@ rule=$(jq -n --arg sut "$sut_id" --arg container "$container" '{
   systemUnderTestId: $sut, testEnvironment: "acc", workload: "stresstest"
 }')
 
-if call "$api/alert-tag-filters" | jq -e --argjson rule "$rule" 'any(.[]; contains($rule))' > /dev/null; then
-  echo "Abort rule already set: stresstest stops on the CPU alert of $container"
+existing=$(call "$api/alert-tag-filters" | jq -r --argjson rule "$rule" '
+  ($rule | del(.tagKey, .tagValue)) as $scope
+  | first(.[] | select(contains($scope)) | "\(.tagKey) = \(.tagValue)") // empty')
+
+if [ -n "$existing" ]; then
+  echo "Abort rule already set: stresstest stops on an alert with $existing"
 else
   call -X POST "$api/alert-tag-filters" -d "$rule" > /dev/null
   echo "Abort rule created: stresstest stops on the CPU alert of $container"

@@ -10,7 +10,7 @@ Traffic keeps growing until afterburner-fe runs out of CPU. Grafana's **Docker c
 | `jmeter/src/test/jmeter/stresstest.jmx` | Scenario `StressTest`. Its three requests only cost afterburner-fe CPU. The webshop test plans also query the database, and MariaDB runs out of CPU first there. |
 | `deploy-and-test-jmeter.sh stresstest` | Runs that test plan, growing from 1 to 300 users in 14 minutes. |
 | `grafana/provisioning/alerting/rules.yaml` | The alert: a container's CPU, averaged over a minute, is over 70% for 2 minutes. See [grafana-alert-demo.md](grafana-alert-demo.md). |
-| `scripts/configure-cpu-abort.sh` | Creates the abort rule in Perfana, once. The `stresstest` option runs it before every test. |
+| `scripts/configure-cpu-abort.sh` | Creates the abort rule in Perfana, unless the stresstest already has one. The `stresstest` option runs it before every test. |
 
 Docker counts 100% CPU per core, and afterburner-fe may use 2 cores, so its CPU goes up to 200%. The alert waits for 2 minutes over 70%, and the load keeps growing meanwhile.
 
