@@ -24,7 +24,7 @@ After `./init-demo.sh`:
 
 This version of afterburner (`2.4.3-default-http-conn-pool`) gives its remote-call HTTP client a pool of 2 connections instead of 60, so the `/remote/call-many` requests in the webshop tests keep it full. Within about a minute and a half of the load starting (a 1-minute peak over 90%, held for 30 seconds), the run gets an event titled **High HTTP connection pool usage**, with the service, HTTP client and percentage in its description and tags. Run `./deploy-and-test-jmeter.sh baseline` to compare. Let the alert clear (about a minute after the load stops) before you run `pool` again, or Grafana does not send a new notification for the next run.
 
-To make an alert abort the test as well, add an alert tag filter of type *abort* for source `alertmanager` in Perfana, for example on tag `alertname`.
+To make an alert abort the test as well, add an abort rule on the **Alerts** tab of the system's configuration, under **Abort test runs on alerts**. The [stress test](stresstest-demo.md) does this with the Docker container CPU alert.
 
 ## On an environment set up before this
 

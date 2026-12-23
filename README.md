@@ -157,6 +157,14 @@ A 10-minute run under its own workload, `backendDelay`. Halfway through, perfana
 
 Grafana's alert rule **High HTTP connection pool usage** fires when more than 90% of a service's HTTP connection pool is leased for 30 seconds, and its contact point sends the alert to Perfana's webhook. Seven more rules follow the other fixed SLOs in the profiles: GC pauses, database connection waits, Kubernetes and Docker CPU, and Gatling response times. Perfana adds it as an event to the running test, linked to the panel on the **HTTP connection pool** dashboard. See [docs/grafana-alert-demo.md](docs/grafana-alert-demo.md).
 
+### Stress test, aborted on the CPU alert
+
+```sh
+./deploy-and-test-jmeter.sh stresstest
+```
+
+Traffic under its own workload, `stresstest`, that keeps growing until afterburner-fe runs out of CPU. Grafana's **Docker container CPU over 70%** alert then fires, and Perfana aborts the run. See [docs/stresstest-demo.md](docs/stresstest-demo.md).
+
 ### Connection pooling with PgBouncer (optional)
 
 PgBouncer is included but **disabled by default** — the single-node demo connects
