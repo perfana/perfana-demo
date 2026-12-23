@@ -44,8 +44,8 @@ events:
     continueOnKeepAliveParticipant: true
     commands:
       onStartTest: "/tests/run-jmeter.sh __testRunId__"
-      onKeepAlive: "pgrep -f ApacheJMeter >/dev/null || exit 1"
-      onAbort: "pkill -f ApacheJMeter"
+      onKeepAlive: "pgrep -f '[b]reaktest.jar' >/dev/null || exit 1"
+      onAbort: "pkill -f '[b]reaktest.jar'"
 
   # Collect git commit hash
   - name: "git-info"

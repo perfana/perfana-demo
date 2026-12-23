@@ -189,7 +189,8 @@ EXIT_CODE=$?
 if [ $EXIT_CODE -eq 0 ]; then
     echo ""
     echo "=========================================="
-    echo "JMeter test completed successfully!"
+    # perfana-cli also exits with 0 when Perfana aborts the run, so this is not a verdict.
+    echo "JMeter test ended. Perfana shows the result of the run."
     echo "=========================================="
 else
     echo ""
