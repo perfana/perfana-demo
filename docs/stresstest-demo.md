@@ -30,7 +30,7 @@ docker compose up -d
 ./scripts/configure-grafana-alerting.sh "$(sed -n 's/^ *apiKey: *"\(.*\)"/\1/p' jmeter/perfana.yaml | head -1)"
 ```
 
-An abort is the expected end: perfana-cli exits with 1. If your machine is fast enough to finish the 15 minutes without an alert, add users: `STRESS_THREADS=600 ./deploy-and-test-jmeter.sh stresstest`.
+The run should end early, with `test run aborted from UI` in the output: perfana-cli uses that text for every abort that comes from Perfana. Wait about 5 minutes before you run it again, so that the alert has cleared first. If your machine is fast enough to finish the 15 minutes without an alert, add users: `STRESS_THREADS=600 ./deploy-and-test-jmeter.sh stresstest`.
 
 ## The abort rule
 
