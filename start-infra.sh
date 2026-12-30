@@ -16,11 +16,13 @@ COMPOSE_FILE="docker-compose.yml"
 ENABLE_DYNATRACE_MOCK=false
 ENABLE_SPLUNK_MOCK=false
 ENABLE_CONFLUENCE_MOCK=false
+ENABLE_LANGFUSE=false
 for arg in "$@"; do
   case $arg in
     --dynatrace-mock) ENABLE_DYNATRACE_MOCK=true ;;
     --splunk-mock) ENABLE_SPLUNK_MOCK=true ;;
     --confluence-mock) ENABLE_CONFLUENCE_MOCK=true ;;
+    --langfuse) ENABLE_LANGFUSE=true ;;
   esac
 done
 
@@ -86,6 +88,9 @@ fi
 if [ "$ENABLE_CONFLUENCE_MOCK" = "true" ]; then
   docker compose -f "$COMPOSE_FILE" --profile confluence-mock up -d confluence-mock
 fi
+if [ "$ENABLE_LANGFUSE" = "true" ]; then
+  docker compose -f "$COMPOSE_FILE" --profile langfuse up -d langfuse-web langfuse-worker
+fi
 
 # Start mock services and load testing
 echo "[6/6] Starting load testing..."
@@ -113,6 +118,9 @@ echo "  Afterburner Frontend:  http://localhost:8090"
 echo "  MariaDB:               localhost:3306"
 echo "  InfluxDB:              http://localhost:8086"
 echo "  Wiremock:              http://localhost:8060"
+if [ "$ENABLE_LANGFUSE" = "true" ]; then
+echo "  Langfuse:              http://localhost:3005  (admin@perfana.io/Perfana1!)"
+fi
 echo ""
 echo "Perfana services NOT started (run locally):"
 echo "  npm run dev:api          -> http://localhost:3001"

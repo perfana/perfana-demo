@@ -120,7 +120,7 @@ services:
 
   # Database Migration Runner - runs TypeORM migrations then exits
   perfana-migration:
-    image: perfana/perfana-migration:0.2.97.189
+    image: perfana/perfana-migration:0.2.97.207
     container_name: perfana-migration
     environment:
       DB_HOST: postgres
@@ -163,7 +163,7 @@ services:
 
   # Next.js Frontend
   perfana-web:
-    image: perfana/perfana-web:0.2.97.189
+    image: perfana/perfana-web:0.2.97.207
     pull_policy: always
     container_name: perfana-web
     ports:
@@ -207,7 +207,7 @@ services:
 
   # NestJS API Backend
   perfana-api:
-    image: perfana/perfana-api:0.2.97.189
+    image: perfana/perfana-api:0.2.97.207
     pull_policy: always
     container_name: perfana-api
     ports:
@@ -272,6 +272,14 @@ services:
       DOCKER_HOST: tcp://docker-socket-proxy:2375
       # Admin SUT export/import (admin-only; exports SUT data to a downloadable file)
       SUT_TRANSFER_ENABLED: "true"
+      # Traces of Ask Perfana to Langfuse: tokens per answer, model call and tool. Switched on by
+      # ./start.sh --langfuse (or init-demo.sh), see docs/ask-perfana-langfuse.md. The key pair is
+      # the one langfuse-web creates below: base64 of pk-lf-perfana-demo:sk-lf-perfana-demo.
+      # RECORD_CONTENT also sends prompts, answers and tool results, fine for demo data only.
+      AGENT_TRACING_ENABLED: ${AGENT_TRACING_ENABLED:-false}
+      AGENT_TRACING_RECORD_CONTENT: ${AGENT_TRACING_RECORD_CONTENT:-true}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://langfuse-web:3000/api/public/otel/v1/traces
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: "Authorization=Basic%20cGstbGYtcGVyZmFuYS1kZW1vOnNrLWxmLXBlcmZhbmEtZGVtbw==,x-langfuse-ingestion-version=4"
     volumes:
       - ./provisioning:/data/provisioning:ro
     depends_on:
@@ -301,7 +309,7 @@ services:
 
   # BullMQ Worker for Pipeline Processing
   perfana-worker:
-    image: perfana/perfana-worker:0.2.97.189
+    image: perfana/perfana-worker:0.2.97.207
     container_name: perfana-worker
     networks:
       - perfana
@@ -356,7 +364,7 @@ services:
 
   # Grafana Dashboard Synchronization
   perfana-grafana-sync:
-    image: perfana/perfana-grafana-sync:0.2.97.189
+    image: perfana/perfana-grafana-sync:0.2.97.207
     container_name: perfana-grafana-sync
     networks:
       - perfana
@@ -402,7 +410,7 @@ services:
 
   # PDF Report Generation Service
   perfana-report:
-    image: perfana/perfana-report:0.2.97.189
+    image: perfana/perfana-report:0.2.97.207
     pull_policy: always
     container_name: perfana-report
     networks:
@@ -935,6 +943,174 @@ services:
       timeout: 5s
       retries: 3
 
+  # Langfuse (optional, profile langfuse; ./start.sh --langfuse) — shows what Ask Perfana spends its
+  # tokens on. Browse http://localhost:3005 as admin@perfana.io / Perfana1!. It brings its own
+  # PostgreSQL, ClickHouse, Valkey and object store, so Perfana's own database and queue are not
+  # touched. Based on https://github.com/langfuse/langfuse/blob/main/docker-compose.yml.
+  langfuse-web:
+    image: langfuse/langfuse:4.107.0
+    container_name: perfana-langfuse-web
+    profiles:
+      - langfuse
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+      langfuse-valkey:
+        condition: service_healthy
+      langfuse-minio:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3005:3000"
+    environment: &langfuse-env
+      NEXTAUTH_URL: http://localhost:3005
+      NEXTAUTH_SECRET: perfana-demo-langfuse
+      SALT: perfana-demo-langfuse
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      TELEMETRY_ENABLED: "false"
+      AUTH_DISABLE_SIGNUP: "true"
+      DATABASE_URL: postgresql://langfuse:langfuse@langfuse-postgres:5432/langfuse
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-valkey
+      REDIS_PORT: "6379"
+      REDIS_AUTH: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      # Creates the login, the project and its key pair on first start
+      LANGFUSE_INIT_ORG_ID: perfana-demo
+      LANGFUSE_INIT_ORG_NAME: Perfana demo
+      LANGFUSE_INIT_PROJECT_ID: ask-perfana
+      LANGFUSE_INIT_PROJECT_NAME: Ask Perfana
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-perfana-demo
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-perfana-demo
+      LANGFUSE_INIT_USER_EMAIL: admin@perfana.io
+      LANGFUSE_INIT_USER_NAME: Perfana admin
+      LANGFUSE_INIT_USER_PASSWORD: Perfana1!
+      HOSTNAME: 0.0.0.0
+    networks:
+      - perfana
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/public/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4.107.0
+    container_name: perfana-langfuse-worker
+    profiles:
+      - langfuse
+    # langfuse-web runs the database migrations. A worker that starts before them fails to load the
+    # model prices and the built-in dashboards, and does not retry: every cost then stays empty.
+    depends_on:
+      langfuse-web:
+        condition: service_healthy
+    environment: *langfuse-env
+    networks:
+      - perfana
+    restart: unless-stopped
+
+  langfuse-postgres:
+    image: postgres:17
+    container_name: perfana-langfuse-postgres
+    profiles:
+      - langfuse
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse
+      POSTGRES_DB: langfuse
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - langfuse-postgres:/var/lib/postgresql/data
+    networks:
+      - perfana
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:26.3.87.14
+    container_name: perfana-langfuse-clickhouse
+    profiles:
+      - langfuse
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - langfuse-clickhouse:/var/lib/clickhouse
+    networks:
+      - perfana
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+
+  langfuse-valkey:
+    image: valkey/valkey:8-alpine
+    container_name: perfana-langfuse-valkey
+    profiles:
+      - langfuse
+    command: valkey-server --requirepass langfuse --maxmemory-policy noeviction
+    networks:
+      - perfana
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a langfuse --no-auth-warning ping | grep -q PONG"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio
+    container_name: perfana-langfuse-minio
+    profiles:
+      - langfuse
+    entrypoint: sh
+    # The bucket has to exist before Langfuse starts
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    volumes:
+      - langfuse-minio:/data
+    networks:
+      - perfana
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 1s
+      timeout: 5s
+      retries: 5
+      start_period: 1s
+
 #######################################################################################################################
 networks:
   perfana:
@@ -975,3 +1151,6 @@ volumes:
   tempo-data:
   pyroscope-data:
   loki-data:
+  langfuse-postgres:
+  langfuse-clickhouse:
+  langfuse-minio:

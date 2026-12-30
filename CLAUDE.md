@@ -27,6 +27,7 @@ This is the Perfana demo environment - a comprehensive performance monitoring an
 - **Tempo**: Distributed tracing (port 3200)
 - **Pyroscope**: Continuous profiling (port 4040)
 - **Loki**: Log aggregation (port 3100)
+- **Langfuse** (optional, `--langfuse`): Ask Perfana traces and token usage (port 3005), see docs/ask-perfana-langfuse.md
 - **Alertmanager**: Alert routing (port 9093)
 - **Telegraf**: Docker metrics collection
 - **Afterburner**: Spring Boot test applications (fe: 8090, be: internal)

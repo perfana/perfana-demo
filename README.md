@@ -52,6 +52,10 @@ Loki needs no flag: it is part of the stack and always registered, with the Perf
 
 > **Local demo only.** `perfana-api` and `perfana-worker` run with `NODE_ENV=development` so they accept the plain-http mock URLs; in production mode Perfana only allows https integration targets. Don't expose this stack beyond your machine.
 
+#### Langfuse for Ask Perfana
+
+`--langfuse` works on the same three scripts. It starts [Langfuse](https://langfuse.com) at <http://localhost:3005> (`admin@perfana.io` / `Perfana1!`) and makes Perfana send it a trace of every **Ask Perfana** answer, with the tokens and cost of each model call. It needs about 1.5 GB of extra memory. See [docs/ask-perfana-langfuse.md](docs/ask-perfana-langfuse.md).
+
 #### Dynatrace mock
 
 WireMock stubs of the Dynatrace API in two flavours: SaaS (<http://localhost:8061>) and Managed (<http://localhost:8062>). They serve entities, host and service metrics, disk metrics and problems for the afterburner hosts. Only the SaaS stub is registered automatically; to try the Managed flavour, add it under **Integrations → Dynatrace** with type **Managed** and host `http://dynatrace-managed-mock:8080`.
@@ -104,6 +108,7 @@ To publish a report into it:
 | dynatrace-managed-mock  | Dynatrace Managed API stub (optional)    | 8062       |
 | confluence-mock         | Confluence Data Center stub (optional)   | 8091       |
 | splunk-mock             | Splunk REST API stub (optional)          | 8089       |
+| langfuse-web            | Traces of Ask Perfana (optional)         | 3005       |
 | k8s-pod-mock            | Fake Kubernetes pod metrics (see [docs/series-grouping-test.md](docs/series-grouping-test.md)) | internal |
 | redis-monitor           | Samples Valkey/BullMQ into the monitoring schema | internal |
 
@@ -111,10 +116,10 @@ To publish a report into it:
 
 ```sh
 # Start all existing containers (after init); add the mock flags you initialised with
-./start.sh [--dynatrace-mock] [--splunk-mock] [--confluence-mock]
+./start.sh [--dynatrace-mock] [--splunk-mock] [--confluence-mock] [--langfuse]
 
 # Start infrastructure only (for local Perfana development); same mock flags
-./start-infra.sh [--dynatrace-mock] [--splunk-mock] [--confluence-mock]
+./start-infra.sh [--dynatrace-mock] [--splunk-mock] [--confluence-mock] [--langfuse]
 
 # Stop all containers, mocks included
 ./stop.sh
