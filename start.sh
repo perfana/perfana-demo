@@ -17,6 +17,7 @@ COMPOSE_FILE="docker-compose.yml"
 ENABLE_DYNATRACE_MOCK=false
 ENABLE_SPLUNK_MOCK=false
 ENABLE_CONFLUENCE_MOCK=false
+ENABLE_LANGFUSE=false
 
 # Parse flags
 for arg in "$@"; do
@@ -24,6 +25,7 @@ for arg in "$@"; do
     --dynatrace-mock) ENABLE_DYNATRACE_MOCK=true ;;
     --splunk-mock) ENABLE_SPLUNK_MOCK=true ;;
     --confluence-mock) ENABLE_CONFLUENCE_MOCK=true ;;
+    --langfuse) ENABLE_LANGFUSE=true ;;
   esac
 done
 
@@ -32,6 +34,8 @@ export SUT_VERSION=${SUT_VERSION:-2.4.3-good-baseline}
 export POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-perfana}
 export KEYCLOAK_ADMIN=${KEYCLOAK_ADMIN:-admin}
 export KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-admin}
+# perfana-api sends Ask Perfana traces only when there is a Langfuse to receive them
+if [ "$ENABLE_LANGFUSE" = "true" ]; then export AGENT_TRACING_ENABLED=true; fi
 
 echo "Starting Perfana Services..."
 echo ""
@@ -95,6 +99,10 @@ if [ "$ENABLE_CONFLUENCE_MOCK" = "true" ]; then
   echo "       Starting Confluence mock..."
   docker compose -f "$COMPOSE_FILE" --profile confluence-mock up -d confluence-mock
 fi
+if [ "$ENABLE_LANGFUSE" = "true" ]; then
+  echo "       Starting Langfuse..."
+  docker compose -f "$COMPOSE_FILE" --profile langfuse up -d langfuse-web langfuse-worker
+fi
 if [ "$ENABLE_DYNATRACE_MOCK" = "true" ]; then
   echo "       Starting Dynatrace mock..."
   docker compose -f "$COMPOSE_FILE" --profile dynatrace-mock up -d dynatrace-mock dynatrace-managed-mock
@@ -128,6 +136,9 @@ echo "  Afterburner Frontend:  http://localhost:8090"
 echo "  MariaDB:               localhost:3306"
 echo "  InfluxDB:              http://localhost:8086"
 echo "  Wiremock:              http://localhost:8060"
+if [ "$ENABLE_LANGFUSE" = "true" ]; then
+echo "  Langfuse:              http://localhost:3005  (admin@perfana.io/Perfana1!)"
+fi
 if [ "$ENABLE_DYNATRACE_MOCK" = "true" ]; then
 echo "  Dynatrace Mock:        http://localhost:8061"
 echo "  Dynatrace Managed:     http://localhost:8062"
